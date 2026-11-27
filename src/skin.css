@@ -403,3 +403,44 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 .estado-con-detalles.detail-estado{border-left-color:#e0ab3f}
 .detail-ahorro{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--whatsapp)}
 .detail-pocas{margin-top:6px;font-size:12px;font-weight:600;color:var(--text)}
+
+/* --- Arreglos de contraste y de tamaño táctil --- */
+/* Medidos con un navegador contra el mínimo de WCAG AA (4.5:1 para texto normal), no a ojo.
+   Van en skin.css y no en styles.css porque este archivo carga el último: puesto antes, la
+   piel volvía a pisar cada corrección. */
+
+/* "Agotado" iba en var(--danger) sobre una pastilla blanca. En el tema oscuro --danger se
+   aclara a #ff5c7a para poder leerse sobre fondos oscuros, pero esta pastilla es blanca en los
+   dos temas: el resultado era 2.97:1, por debajo del mínimo. Color propio, como ya se hizo con
+   los estados de las órdenes, porque el fondo de esta etiqueta no sigue al tema. */
+.badge-out,.detail-badge-out{color:#c62828;border-color:#c62828;background:rgba(255,255,255,.95)}
+
+/* El botón principal sobre el morado daba 4.35:1 con texto blanco y 4.44:1 con texto negro:
+   ninguna de las dos tintas llegaba al mínimo, así que el problema era el color del fondo, no
+   el del texto. El morado del tema claro (#6d4bff) sí da 5.14:1 con blanco, y en oscuro sigue
+   leyéndose igual de bien. El acento se deja como está para el TEXTO enlazado, que sobre fondo
+   oscuro necesita ser más claro. */
+:root[data-theme="dark"]{--accent-boton:#6d4bff}
+.btn-primary,.btn-cart-add:not(:disabled){background:var(--accent-boton,var(--accent))}
+
+/* El gris de "Sin imagen" sobre el gris del hueco daba 4.39:1. Un escalón más oscuro. */
+/* El gris de "Sin imagen" y el del botón deshabilitado daban 4.39:1 sobre su propio
+   fondo gris. Un escalón más oscuro, sin tocar el fondo: forzarle el morado del botón activo
+   dejaba texto gris sobre morado a 1.16:1, que es peor que de lo que se venía. */
+.card .img-wrap .placeholder,.img-wrap .placeholder,.detail-carousel .placeholder,.placeholder,.btn-cart-add:disabled{color:#5c6472}
+/* En oscuro el mismo gris oscuro daría 2.69:1 contra el fondo de la tarjeta: aquí el texto
+   apagado tiene que ir hacia arriba, no hacia abajo. Un solo color fijo no sirve para los dos
+   temas; esto es justo lo que no se ve midiendo en uno solo. */
+:root[data-theme="dark"] .card .img-wrap .placeholder,
+:root[data-theme="dark"] .img-wrap .placeholder,
+:root[data-theme="dark"] .detail-carousel .placeholder,
+:root[data-theme="dark"] .placeholder,
+:root[data-theme="dark"] .btn-cart-add:disabled{color:#9aa3b2}
+
+/* En el móvil las pestañas del panel medían 31px de alto y la ✕ 17×22. El dedo falla. 44px es
+   lo que recomienda Apple y lo que usa cualquiera que haya medido esto. */
+@media(max-width:760px){
+  .tab{min-height:44px;display:flex;align-items:center;justify-content:center}
+  .icon-btn{width:40px;height:40px}
+  .detail-close,.detail-share{width:40px;height:40px}
+}

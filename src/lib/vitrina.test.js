@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import {
   estadoDeProducto, limpiarEstado, NIVELES_DE_ESTADO,
-  ofertaDeProducto,
+  ofertaDeProducto, precioAConsultar, TEXTO_SIN_PRECIO,
   quedanPocas, textoDePocas, UMBRAL_POCAS,
   esDestacado, contarDestacados, destacadosPrimero, MAX_DESTACADOS,
 } from './vitrina';
@@ -99,6 +99,33 @@ describe('la oferta', () => {
     // y tacharlo ahi seria inventar un descuento.
     const varias = producto({ price: 5500, precioAntes: 7500, variants: [{ id: 'v1', price: 5500 }, { id: 'v2', price: 8200 }] });
     expect(ofertaDeProducto(varias, 8200)).toBe(null);
+  });
+});
+
+describe('precio a consultar', () => {
+  // Un producto a 0 no es gratis: es un producto al que no se le ha puesto precio. Antes la
+  // tarjeta decía "RD$ 0" con el botón de comprar activo y el pedido se creaba por cero pesos.
+  it('el cero y lo que no es número se consultan', () => {
+    expect(precioAConsultar(0)).toBe(true);
+    expect(precioAConsultar(null)).toBe(true);
+    expect(precioAConsultar(undefined)).toBe(true);
+    expect(precioAConsultar('gratis')).toBe(true);
+    expect(precioAConsultar(-100)).toBe(true);
+  });
+
+  it('un precio de verdad no', () => {
+    expect(precioAConsultar(1)).toBe(false);
+    expect(precioAConsultar(5500)).toBe(false);
+    expect(precioAConsultar(0.5)).toBe(false);
+  });
+
+  it('el texto es el mismo en el navegador y en el servidor', () => {
+    // Si se separan, el HTML que ve Google y el que pinta React dirían cosas distintas.
+    const servidorVitrina = createRequire(import.meta.url)('../../api/_lib/vitrina.cjs');
+    expect(servidorVitrina.TEXTO_SIN_PRECIO).toBe(TEXTO_SIN_PRECIO);
+    for (const v of [0, null, 'gratis', -100, 1, 5500]) {
+      expect(servidorVitrina.precioAConsultar(v)).toBe(precioAConsultar(v));
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import { cuponesDeAjustes, probarCupon } from '../lib/cupones';
 import PrivacyNotice from './PrivacyNotice';
 import { registrarEvento } from '../lib/eventos';
 import { IconoCaja, IconoCandado, IconoCamion, IconoPersona } from './Iconos';
+import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
 
 export default function CheckoutModal({ items, settings, onClose, onOrderCreated, showToast }) {
   const [name, setName] = useState('');
@@ -13,6 +14,9 @@ export default function CheckoutModal({ items, settings, onClose, onOrderCreated
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [verPrivacidad, setVerPrivacidad] = useState(false);
+  // Mientras se registra el pedido, Escape no cierra: cerrar ahí dejaría al cliente sin saber
+  // si su pedido entró o no.
+  useCerrarConEscape(onClose, !saving);
   // Con el pedido ya guardado, aqui vive el enlace a WhatsApp que el cliente toca.
   const [waLink, setWaLink] = useState(null);
   const uid = useId();

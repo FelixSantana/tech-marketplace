@@ -23,7 +23,7 @@
 
 const { slugProducto } = require('./rutas.cjs');
 const { nombreDeTienda } = require('./tienda.cjs');
-const { condicionDe, ofertaDe, destacadosPrimero, estadoDe } = require('./vitrina.cjs');
+const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -95,7 +95,9 @@ function tarjetasDePortada(catalog) {
       estado && estado.nota ? `<div class="card-estado-nota">${escapar(estado.nota)}</div>` : '',
       // El tachado tambien aqui: el HTML servido y el que pinta React tienen que enseñar lo
       // mismo, o durante el parpadeo el precio parece cambiar solo.
-      `<div class="card-price mono">${desde}<span class="currency">${moneda}</span>${escapar(precio)}${oferta ? `<span class="precio-antes">${moneda} ${escapar(oferta.antes.toLocaleString('es-DO'))}</span>` : ''}</div>`,
+      (precioAConsultar(precioDesde(p))
+        ? `<div class="card-price mono sin-precio">${escapar(TEXTO_SIN_PRECIO)}</div>`
+        : `<div class="card-price mono">${desde}<span class="currency">${moneda}</span>${escapar(precio)}${oferta ? `<span class="precio-antes">${moneda} ${escapar(oferta.antes.toLocaleString('es-DO'))}</span>` : ''}</div>`),
       '</div></article>',
     ].join('');
   }).join('');
@@ -120,14 +122,17 @@ function listaEstructurada(catalog, base) {
         url: `${base}/p/${slugProducto(p)}`,
         ...(fotoDe(p) ? { image: fotoDe(p) } : {}),
         ...(condicionDe(p) ? { itemCondition: condicionDe(p) } : {}),
-        offers: {
+        // Sin precio puesto no se declara oferta ninguna. Un Product con price 0 lo marca
+        // Google como error, y en el peor caso lo anuncia como gratis en los resultados de
+        // compras. Mejor un producto sin oferta que una oferta mentirosa.
+        ...(precioAConsultar(precioDesde(p)) ? {} : { offers: {
           '@type': 'Offer',
           price: precioDesde(p),
           // Solo se declara la moneda cuando tiene la forma de un codigo ISO. "RD$" no lo es, y
           // una moneda invalida invalida la oferta entera a ojos de Google.
           ...(/^[A-Z]{3}$/.test(String(moneda).trim()) ? { priceCurrency: String(moneda).trim() } : {}),
           availability: 'https://schema.org/InStock',
-        },
+        } }),
       },
     })),
   };

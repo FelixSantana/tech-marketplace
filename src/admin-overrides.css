@@ -318,6 +318,16 @@
    general, para no tocar los formularios. */
 .panel-head .btn-primary{width:auto;margin-top:0;padding:11px 16px;white-space:nowrap}
 
+/* La barrera de errores. Tiene que poder dibujarse aunque lo que haya fallado sea justo el
+   CSS de alrededor, así que no depende de nada más que de las variables de color. */
+.barrera{display:grid;place-items:center;padding:40px 18px;min-height:220px}
+.barrera-caja{max-width:430px;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:28px 24px}
+.barrera-icono{width:40px;height:40px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:rgba(255,92,122,.13);color:var(--danger);font-weight:800;font-size:19px}
+.barrera-caja h2{margin:0 0 7px;font-size:17px}
+.barrera-caja p{margin:0 0 18px;color:var(--text-muted);font-size:13.5px;line-height:1.5}
+.barrera-acciones{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
+.barrera-acciones .btn-primary,.barrera-acciones .btn-secondary{width:auto;margin-top:0;padding:10px 16px}
+
 /* --- Cotizaciones --- */
 /* Los mismos colores que los estados de una orden y por las mismas razones: ambar mientras se
    espera, verde cuando sale bien, rojo cuando no. Un borrador no lleva color porque todavia no

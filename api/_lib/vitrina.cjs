@@ -61,4 +61,10 @@ function destacadosPrimero(productos) {
 
 const UMBRAL_POCAS = 2;
 
-module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO };
+// Precio 0 no es gratis: es un producto al que todavia no se le ha puesto precio. Ni se
+// anuncia como oferta, ni se declara en los datos estructurados, ni se promete en la vista
+// previa de WhatsApp. Mismo texto que usa el navegador (src/lib/vitrina.js).
+const TEXTO_SIN_PRECIO = 'Precio a consultar';
+const precioAConsultar = (valor) => { const n = Number(valor); return !Number.isFinite(n) || n <= 0; };
+
+module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO, TEXTO_SIN_PRECIO, precioAConsultar };

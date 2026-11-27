@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import BarreraDeError from './components/BarreraDeError.jsx'
 
 // En /admin se enlaza el manifiesto del PANEL, que arranca en /admin en vez de en la tienda.
 //
@@ -29,8 +30,13 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// La barrera de fuera: lo ultimo que queda entre un fallo al pintar y una pagina en blanco.
+// Dentro hay otras mas finas —el panel, cada pestaña suya— para que un fallo se lleve por
+// delante lo menos posible; esta solo recoge lo que se les escape.
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <BarreraDeError donde="app" titulo="La tienda no pudo cargar" mensaje="Hubo un fallo al dibujar la página. Recarga para volver a intentarlo.">
+      <App />
+    </BarreraDeError>
   </StrictMode>,
 )

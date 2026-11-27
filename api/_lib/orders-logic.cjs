@@ -85,6 +85,11 @@ function buildPublicItems(inputItems, catalog, reservas) {
     const available = enStock - apartadoDe(reservas, product.id, variantId);
     if (enStock >= 0 && pedidoHastaAhora[k] > available) throw new Error('INSUFFICIENT_STOCK');
     const unitPrice = money(variant ? variant.price : product.price);
+    // Precio 0 no es gratis: es un producto sin precio puesto. La tienda lo enseña como
+    // "Precio a consultar" y sin boton de comprar, pero eso es la tarjeta, no una cerradura:
+    // quien mande el pedido a mano tiene que chocar aqui. Un precio mal tecleado no puede
+    // convertirse en una venta por cero pesos.
+    if (unitPrice <= 0) throw new Error('PRECIO_NO_DISPONIBLE');
     items.push(makeLine(product, variant, variantId, quantity, unitPrice));
   }
   return items;

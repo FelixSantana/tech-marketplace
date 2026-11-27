@@ -3,7 +3,7 @@
 // que esto tiene que venir resuelto desde el servidor.
 
 const { nombreDeTienda } = require('./tienda.cjs');
-const { condicionDe } = require('./vitrina.cjs');
+const { condicionDe, TEXTO_SIN_PRECIO, precioAConsultar } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -44,7 +44,8 @@ function imagenDe(producto, base) {
 
 function descripcionDe(producto, settings) {
   const moneda = settings.currency || 'RD$';
-  const precio = `${moneda} ${precioDesde(producto).toLocaleString('es-DO')}`;
+  // Sin precio puesto, la vista previa de WhatsApp no promete una cifra que no existe.
+  const precio = precioAConsultar(precioDesde(producto)) ? TEXTO_SIN_PRECIO : `${moneda} ${precioDesde(producto).toLocaleString('es-DO')}`;
   const desde = tieneVariantes(producto) ? 'desde ' : '';
   const garantia = producto.warranty ? ` Garantía: ${producto.warranty}.` : '';
   const detalle = producto.description ? ` ${recortar(producto.description, 110)}` : '';
@@ -68,12 +69,14 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     // de lo mas util que se le puede decir, y solo se afirma cuando el dueño lo declaro: dar
     // "nuevo" por defecto aqui seria mentir donde mas caro sale.
     ...(condicionDe(producto) ? { itemCondition: condicionDe(producto) } : {}),
-    offers: {
+    // Sin precio puesto no se declara oferta: un Product con price 0 lo marca Google como
+    // error y, en el peor caso, lo anuncia como gratis en los resultados de compras.
+    ...(precioAConsultar(precioDesde(producto)) ? {} : { offers: {
       '@type': 'Offer', url,
       priceCurrency: 'DOP',
       price: precioDesde(producto),
       availability: disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-    },
+    } }),
   };
 
   const etiquetas = [
@@ -89,8 +92,10 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     `<meta property="og:image" content="${escapar(imagen)}" />`,
     `<meta property="og:image:secure_url" content="${escapar(imagen)}" />`,
     `<meta property="og:image:alt" content="${escapar(producto.name)}" />`,
-    `<meta property="product:price:amount" content="${precioDesde(producto)}" />`,
-    `<meta property="product:price:currency" content="DOP" />`,
+    ...(precioAConsultar(precioDesde(producto)) ? [] : [
+      `<meta property="product:price:amount" content="${precioDesde(producto)}" />`,
+      `<meta property="product:price:currency" content="DOP" />`,
+    ]),
     `<meta property="product:availability" content="${disponible ? 'in stock' : 'out of stock'}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapar(titulo)}" />`,

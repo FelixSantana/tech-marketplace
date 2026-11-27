@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { IconoGrafico } from '../Iconos';
+import { mensajeDeFallo } from '../../lib/errorApi';
 
 const PERIODOS = [7, 30, 90];
 
@@ -17,7 +18,14 @@ export default function MetricsPanel({ adminToken, showToast }) {
     try {
       const r = await fetch(`/api/evento?dias=${dias}`, { headers: { Authorization: `Bearer ${adminToken}` } });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.message || data.error || 'No se pudieron cargar las métricas.');
+      if (!r.ok) throw new Error(mensajeDeFallo(r, data, 'No se pudieron cargar las métricas.'));
+      // Comprobar la FORMA, no solo el código. Un 200 con un cuerpo distinto al esperado hacía
+      // que este panel leyera `datos.totales.visita` sobre un undefined y reventara al pintar;
+      // sin barrera eso borraba el panel entero, pestañas incluidas. Es barato comprobarlo aquí
+      // y así el fallo se cuenta en vez de explotar.
+      if (!data || typeof data.totales !== 'object' || data.totales === null || !Array.isArray(data.serie)) {
+        throw new Error('Las métricas llegaron en un formato que no reconozco.');
+      }
       setError(''); setDatos(data);
     } catch (e) { setError(e.message); showToast(e.message); }
     finally { setCargando(false); }

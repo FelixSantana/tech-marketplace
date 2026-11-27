@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { getPrimaryImage, getStockQty, hasVariants, getVariants, getMinPrice } from '../../hooks/useCatalog';
 import { nombreDeTienda } from '../../lib/tienda';
+import { useCerrarConEscape } from '../../hooks/useCerrarConEscape';
 
 const variantStock = (v) => Math.max(0, Math.floor(Number(v?.stockQty) || 0));
 const precio = (n, currency) => `${currency} ${Number(n || 0).toLocaleString('es-DO')}`;
@@ -11,6 +12,7 @@ const precio = (n, currency) => `${currency} ${Number(n || 0).toLocaleString('es
 // modo 'clientes'   → sin cantidades, sin agotados. Es el papel que se le pasa a un cliente.
 // modo 'inventario' → con cantidades por producto y por variante, incluidos los agotados.
 export default function PrintCatalog({ products, settings, modo, onClose }) {
+  useCerrarConEscape(onClose);
   const esInventario = modo === 'inventario';
 
   const visibles = products
