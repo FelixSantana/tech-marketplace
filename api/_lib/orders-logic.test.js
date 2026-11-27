@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { buildPublicItems, buildAdminItems, applyInventoryDeduction } = require('./orders-logic.cjs');
+const { buildPublicItems, buildAdminItems, applyInventoryDeduction, cleanText } = require('./orders-logic.cjs');
 
 const catalogo = () => ({
   products: [
@@ -177,5 +177,30 @@ describe('un producto sin precio no se puede comprar', () => {
   it('un carrito con uno bueno y uno sin precio se cae entero', () => {
     // Mejor rechazarlo todo que entregar medio pedido sin avisar.
     expect(() => buildPublicItems([{ productId: 'con', quantity: 1 }, { productId: 'sin', quantity: 1 }], catalogo, {})).toThrow('PRECIO_NO_DISPONIBLE');
+  });
+});
+
+describe('el texto del cliente se guarda sin etiquetas', () => {
+  // React las escapa al pintarlas, así que en la web nunca hubo riesgo. Pero ese mismo nombre
+  // sale por puertas que no escapan nada: el mensaje de WhatsApp, un PDF, una exportación.
+  it('deja el texto sin poder formar una etiqueta', () => {
+    expect(cleanText('<img src=x onerror=alert(1)>Juan')).toBe('img src=x onerror=alert(1)Juan');
+    expect(cleanText('<script>alert(1)</script>')).toBe('scriptalert(1)/script');
+    expect(cleanText('Juan')).not.toContain('<');
+  });
+
+  it('no se come el texto que hay entre los signos', () => {
+    // Borrar <...> entero mutilaba notas de entrega de verdad: "entregar < 5pm, portón > el
+    // azul" se quedaba en "entregar  el azul".
+    expect(cleanText('entregar < 5pm, portón > el azul')).toBe('entregar  5pm, portón  el azul');
+  });
+
+  it('no estropea un nombre normal, con acentos y signos', () => {
+    expect(cleanText('José Pérez-Núñez (Oficina #3)')).toBe('José Pérez-Núñez (Oficina #3)');
+    expect(cleanText('Entregar 2do piso, timbre "B"')).toBe('Entregar 2do piso, timbre "B"');
+  });
+
+  it('sigue recortando al máximo pedido', () => {
+    expect(cleanText('A'.repeat(900), 120)).toHaveLength(120);
   });
 });
