@@ -240,3 +240,55 @@ describe('líneas sueltas: lo que se vende y no está en el catálogo', () => {
     expect(reservasDeOrdenes([orden])).toEqual({});
   });
 });
+
+describe('productos por encargo', () => {
+  // No salen del almacén: se compran cuando el cliente los pide. Así que no se comprueba
+  // stock, no se aparta nada y completar la orden no descuenta inventario.
+  const catalogo = {
+    products: [
+      { id: 'enc', name: 'Laptop por encargo', price: 30000, stockQty: 0, porEncargo: true },
+      { id: 'nor', name: 'Laptop en almacén', price: 5000, stockQty: 1 },
+    ],
+    settings: {},
+  };
+
+  it('se puede pedir aunque el stock sea 0', () => {
+    const [l] = buildPublicItems([{ productId: 'enc', quantity: 3 }], catalogo, {});
+    expect(l).toMatchObject({ productId: 'enc', quantity: 3, porEncargo: true });
+  });
+
+  it('el de almacén sigue respetando su stock', () => {
+    expect(() => buildPublicItems([{ productId: 'nor', quantity: 2 }], catalogo, {})).toThrow('INSUFFICIENT_STOCK');
+  });
+
+  it('tiene tope, para que un error de tecleo no sea un pedido de 500', () => {
+    expect(() => buildPublicItems([{ productId: 'enc', quantity: 21 }], catalogo, {})).toThrow('TOPE_POR_ENCARGO');
+    expect(buildPublicItems([{ productId: 'enc', quantity: 20 }], catalogo, {})[0].quantity).toBe(20);
+  });
+
+  it('no aparta unidades', () => {
+    const orden = { status: 'pending', products: buildPublicItems([{ productId: 'enc', quantity: 5 }], catalogo, {}) };
+    expect(reservasDeOrdenes([orden])).toEqual({});
+  });
+
+  it('completar la orden NO le descuenta inventario', () => {
+    const orden = { products: buildPublicItems([{ productId: 'enc', quantity: 4 }], catalogo, {}) };
+    const despues = applyInventoryDeduction(catalogo, orden);
+    expect(despues.products.find((p) => p.id === 'enc').stockQty).toBe(0);
+  });
+
+  it('en la misma orden, el de almacén sí se descuenta y el de encargo no', () => {
+    const orden = { products: buildPublicItems([{ productId: 'enc', quantity: 2 }, { productId: 'nor', quantity: 1 }], catalogo, {}) };
+    const despues = applyInventoryDeduction(catalogo, orden);
+    expect(despues.products.find((p) => p.id === 'nor').stockQty).toBe(0);
+    expect(despues.products.find((p) => p.id === 'enc').stockQty).toBe(0);
+  });
+
+  it('la marca viaja en la línea, no se relee del catálogo', () => {
+    // Una orden puede completarse meses después, cuando el producto ya no exista o haya dejado
+    // de ser por encargo. El inventario no debe tocarse igual.
+    const orden = { products: buildPublicItems([{ productId: 'enc', quantity: 1 }], catalogo, {}) };
+    const sinEseProducto = { products: [catalogo.products[1]], settings: {} };
+    expect(() => applyInventoryDeduction(sinEseProducto, orden)).not.toThrow();
+  });
+});
