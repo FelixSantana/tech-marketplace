@@ -6,6 +6,7 @@ import {
   MAX_LINEAS, MAX_NOTA, MAX_ITBIS, MONEDAS,
 } from '../../lib/cotizacion';
 import { pdfDeCotizacion, descargarArchivo, abrirEnPestana } from '../../lib/cotizacionPdf';
+import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=cotizaciones';
 const money = (n, moneda = 'RD$') => `${moneda} ${Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -112,7 +113,7 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
     try {
       const r = await fetch(RUTA, { headers });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.message || data.error || 'No se pudieron cargar las cotizaciones.');
+      if (!r.ok) throw new Error(mensajeDeFallo(r, data, 'No se pudieron cargar las cotizaciones.'));
       setErrorCarga('');
       setLista(data.cotizaciones || []);
     } catch (e) { setErrorCarga(e.message); showToast(e.message); } finally { setCargando(false); }

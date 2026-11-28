@@ -44,8 +44,21 @@ module.exports = async function handler(req, res) {
   try {
     const catalog = (await kvGet(CATALOG_KEY)) || {};
     const producto = buscarProducto(catalog.products, slug);
-    // Sin producto, se devuelve la portada tal cual: la aplicacion mostrara el catalogo.
-    if (!producto) return res.end(html);
+    // Producto que no existe: 404 DE VERDAD, no un 200 con la portada dentro.
+    //
+    // Antes se devolvia 200 y la aplicacion enseñaba el catalogo. Para una persona daba igual,
+    // pero para Google eso es un "404 blando": indexa la direccion como si fuera una pagina
+    // buena y la tienda acumula direcciones fantasma que compiten con las de verdad. Pasa en
+    // cuanto se borra un producto que alguien habia compartido por WhatsApp.
+    //
+    // Se sigue devolviendo la aplicacion entera para que el visitante vea el catalogo en vez de
+    // una pagina de error en blanco: solo cambian el codigo y el noindex, que es lo que leen
+    // los rastreadores. La canonica ya apuntaba a la portada y se queda igual.
+    if (!producto) {
+      res.statusCode = 404;
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');
+      return res.end(html.replace('</head>', '<meta name="robots" content="noindex" />\n</head>'));
+    }
     return res.end(inyectarMetaProducto(html, { producto, settings: catalog.settings || {}, base, ruta: `/p/${slug}` }));
   } catch (e) {
     console.error('producto: fallo al inyectar', e);

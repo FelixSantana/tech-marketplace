@@ -7,13 +7,16 @@ import CotizacionesPanel from './CotizacionesPanel';
 import PrintCatalog from './PrintCatalog';
 import MigrateImages from './MigrateImages';
 import MetricsPanel from './MetricsPanel';
+import BarreraDeError from '../BarreraDeError';
 import { mergeProductEdit } from '../../lib/catalogMerge';
 import { ordenDeLaUrl, limpiarUrl } from '../../lib/avisoRuta';
+import { useCerrarConEscape } from '../../hooks/useCerrarConEscape';
 
 export default function AdminPanel({ products, reservas, categories, setCategories, settings, saveCatalog, refreshCatalog, adminToken, authRequest, setAdminToken, onClose, onLogout, showToast }) {
   // Tocar el aviso de un pedido abre el panel con ?orden=<id> en la direccion. Se lee una sola
   // vez, al montar: el aviso sirve para una visita, no es un estado del panel.
   const [ordenDelAviso, setOrdenDelAviso] = useState(() => ordenDeLaUrl(window.location.search));
+  useCerrarConEscape(onClose);
   const [tab, setTab] = useState(() => (ordenDeLaUrl(window.location.search) ? 'ordenes' : 'productos'));
   // Y se quita de la direccion enseguida, o recargar volveria a saltar al mismo pedido.
   useEffect(() => { limpiarUrl(window); }, []);
@@ -63,6 +66,7 @@ export default function AdminPanel({ products, reservas, categories, setCategori
           <button className={`tab ${tab === 'metricas' ? 'active' : ''}`} onClick={() => switchTab('metricas')}>Métricas</button>
           <button className={`tab ${tab === 'ajustes' ? 'active' : ''}`} onClick={() => switchTab('ajustes')}>Ajustes</button>
         </div>
+        <BarreraDeError donde={`panel/${tab}`} titulo="Esta pestaña no se pudo mostrar" mensaje="El resto del panel sigue funcionando. Prueba de nuevo o cambia de pestaña.">
         {tab === 'productos' && (
           <>
             <div className="print-actions">
@@ -94,6 +98,7 @@ export default function AdminPanel({ products, reservas, categories, setCategori
         {tab === 'ajustes' && (
           <SettingsForm settings={settings} onSaveSettings={handleSaveSettings} authRequest={authRequest} adminToken={adminToken} setAdminToken={setAdminToken} refreshCatalog={refreshCatalog} onLogout={onLogout} showToast={showToast} />
         )}
+        </BarreraDeError>
       </div>
       {printMode && <PrintCatalog products={products} settings={settings} modo={printMode} onClose={() => setPrintMode(null)} />}
     </div>

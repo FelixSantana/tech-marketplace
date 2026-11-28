@@ -1,10 +1,12 @@
 import { getPrimaryImage, hasVariants, getVariant, getUnitPrice } from '../hooks/useCatalog';
 import { cartKey } from '../hooks/useCart';
 import { IconoCarrito } from './Iconos';
+import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
 
 const variantStock = (v) => Math.max(0, Math.floor(Number(v?.stockQty) || 0));
 
 export default function CartModal({ cart, products, settings, onClose, onUpdateQty, onRemove, onClear, onCheckout, showToast }) {
+  useCerrarConEscape(onClose);
   const items = cart.map((ci) => {
     const p = products.find((x) => x.id === ci.productId);
     if (!p) return null;

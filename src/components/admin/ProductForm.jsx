@@ -9,6 +9,11 @@ import { IconoEtiqueta, IconoControles, IconoEstrella } from '../Iconos';
 
 const MAX_IMAGES = 6;
 
+// El campo tenía min="0", pero eso solo colorea el borde: tecleando -500 el estado guardaba
+// -500. El servidor lo convertía en 0 sin decir nada, y 0 ahora significa "precio a
+// consultar": el dueño se iba creyendo que había puesto un precio. Se corta en el campo.
+const noNegativo = (v) => (String(v).trim() === '' ? '' : String(Math.max(0, Number(v) || 0)));
+
 export default function ProductForm({ editingProduct, productos, categories, setCategories, settings, onSave, onCancel, saveCatalog, adminToken, showToast }) {
   const [images, setImages] = useState(() => (editingProduct ? getProductImages(editingProduct).slice() : []));
   const [primaryIdx, setPrimaryIdx] = useState(() => editingProduct && typeof editingProduct.primaryImage === 'number' ? editingProduct.primaryImage : 0);
@@ -119,7 +124,7 @@ export default function ProductForm({ editingProduct, productos, categories, set
         <div className="hint">Hasta {MAX_IMAGES} fotos. La estrella define la imagen principal.</div>
       </div>
       <div className="field"><label htmlFor={`${uid}-name`}>Nombre del producto</label><input id={`${uid}-name`} type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Audífonos Bluetooth X200" /></div>
-      <div className="field-row"><div className="field"><label htmlFor={`${uid}-price`}>Precio ({settings.currency})</label><input id={`${uid}-price`} type="number" min="0" placeholder="0" value={conVariantes ? Math.min(...variants.map((v) => Number(v.price) || 0)) : price} onChange={(e) => setPrice(e.target.value)} disabled={conVariantes} /></div><div className="field"><label htmlFor={`${uid}-stock`}>Cantidad en stock</label><input id={`${uid}-stock`} type="number" min="0" step="1" placeholder="0" value={conVariantes ? variants.reduce((s, v) => s + (Math.floor(Number(v.stockQty)) || 0), 0) : stockQty} onChange={(e) => setStockQty(e.target.value)} disabled={conVariantes} /></div></div>
+      <div className="field-row"><div className="field"><label htmlFor={`${uid}-price`}>Precio ({settings.currency})</label><input id={`${uid}-price`} type="number" min="0" placeholder="0" value={conVariantes ? Math.min(...variants.map((v) => Number(v.price) || 0)) : price} onChange={(e) => setPrice(noNegativo(e.target.value))} disabled={conVariantes} /></div><div className="field"><label htmlFor={`${uid}-stock`}>Cantidad en stock</label><input id={`${uid}-stock`} type="number" min="0" step="1" placeholder="0" value={conVariantes ? variants.reduce((s, v) => s + (Math.floor(Number(v.stockQty)) || 0), 0) : stockQty} onChange={(e) => setStockQty(noNegativo(e.target.value))} disabled={conVariantes} /></div></div>
       {conVariantes && <div className="hint">Los calcula la tabla de opciones de abajo.</div>}
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoControles /></span><div><h3>Opciones del producto</h3><p>Para vender el mismo producto en varias configuraciones, cada una con su precio y su inventario.</p></div></div>
       <VariantTable axis={variantAxis} setAxis={setVariantAxis} variants={variants} setVariants={setVariants} currency={settings.currency} />

@@ -1,7 +1,20 @@
 // Logica de dominio de las ordenes, sin HTTP: construccion de lineas y descuento de inventario.
 // Vive aparte del handler para poder probarse sin levantar un servidor ni tocar Redis.
 
-function cleanText(value, max = 500) { return String(value || '').trim().slice(0, max); }
+// El texto que escribe un cliente se guarda SIN etiquetas.
+//
+// React las escapa al pintarlas, asi que en la web nunca hubo riesgo. Pero ese mismo nombre
+// sale despues por otras puertas que no escapan nada: el mensaje de WhatsApp, el PDF de una
+// cotizacion, una exportacion. Guardar "<img src=x onerror=...>" como nombre de cliente es
+// guardar una trampa para la puerta que se abra manana.
+//
+// Se quitan SOLO los signos < y >, no lo que haya entre ellos. Sin ellos no se puede formar
+// una etiqueta, que es todo lo que hace falta. Borrar el contenido —/<[^>]*>/— se comia texto
+// legitimo: "entregar < 5pm, portón > el azul" perdia media frase, y unas notas de entrega
+// mutiladas son un problema de verdad frente a un riesgo que ya esta cerrado.
+function cleanText(value, max = 500) {
+  return String(value || '').replace(/[<>]/g, '').trim().slice(0, max);
+}
 function money(value) { const n = Number(value); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; }
 function catalogMap(catalog) { return new Map((catalog.products || []).map((p) => [String(p.id), p])); }
 
@@ -85,6 +98,11 @@ function buildPublicItems(inputItems, catalog, reservas) {
     const available = enStock - apartadoDe(reservas, product.id, variantId);
     if (enStock >= 0 && pedidoHastaAhora[k] > available) throw new Error('INSUFFICIENT_STOCK');
     const unitPrice = money(variant ? variant.price : product.price);
+    // Precio 0 no es gratis: es un producto sin precio puesto. La tienda lo enseña como
+    // "Precio a consultar" y sin boton de comprar, pero eso es la tarjeta, no una cerradura:
+    // quien mande el pedido a mano tiene que chocar aqui. Un precio mal tecleado no puede
+    // convertirse en una venta por cero pesos.
+    if (unitPrice <= 0) throw new Error('PRECIO_NO_DISPONIBLE');
     items.push(makeLine(product, variant, variantId, quantity, unitPrice));
   }
   return items;

@@ -71,6 +71,22 @@ export function ofertaDeProducto(producto, precioActual) {
   return { antes, ahora, porciento };
 }
 
+// --- Precio a consultar ---
+//
+// Un producto con precio 0 no es un producto gratis: es un producto al que todavia no se le ha
+// puesto precio. Hasta ahora la tarjeta decia "RD$ 0" con el boton de comprar activo, y el
+// pedido se creaba por cero pesos. Un precio mal tecleado se convertia en una venta regalada.
+//
+// En vez de esconder el producto —a veces se publica antes de tener el precio cerrado, que es
+// media vida de un revendedor— se enseña "Precio a consultar" y solo se deja preguntar por
+// WhatsApp. El servidor rechaza lo mismo, porque la tarjeta no es una cerradura.
+export const TEXTO_SIN_PRECIO = 'Precio a consultar';
+
+export function precioAConsultar(valor) {
+  const n = Number(valor);
+  return !Number.isFinite(n) || n <= 0;
+}
+
 // --- Urgencia: últimas unidades ---
 //
 // Automatico, a partir del stock que ya se lleva. Es la unica de las cuatro que no da trabajo

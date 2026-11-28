@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { buildPublicItems, buildAdminItems, applyInventoryDeduction } = require('./orders-logic.cjs');
+const { buildPublicItems, buildAdminItems, applyInventoryDeduction, cleanText } = require('./orders-logic.cjs');
 
 const catalogo = () => ({
   products: [
@@ -145,5 +145,62 @@ describe('applyInventoryDeduction — varias lineas del mismo articulo', () => {
     ] };
     const siguiente = applyInventoryDeduction(catalogo(), orden);
     expect(siguiente.products.find((p) => p.id === 'p2').variants.map((v) => v.stockQty)).toEqual([0, 0]);
+  });
+});
+
+describe('un producto sin precio no se puede comprar', () => {
+  // La tarjeta lo enseña como "Precio a consultar" y sin botón de carrito, pero eso es la
+  // tarjeta: quien mande el pedido a mano tiene que chocar con el servidor. Un precio mal
+  // tecleado no puede convertirse en una venta por cero pesos.
+  const catalogo = {
+    products: [
+      { id: 'sin', name: 'Sin precio', price: 0, stockQty: 5 },
+      { id: 'con', name: 'Con precio', price: 1200, stockQty: 5 },
+      { id: 'mix', name: 'Variantes', stockQty: 5, variants: [{ id: 'a', label: 'A', price: 0, stockQty: 3 }, { id: 'b', label: 'B', price: 900, stockQty: 3 }] },
+    ],
+    settings: {},
+  };
+
+  it('rechaza el pedido de un producto a 0', () => {
+    expect(() => buildPublicItems([{ productId: 'sin', quantity: 1 }], catalogo, {})).toThrow('PRECIO_NO_DISPONIBLE');
+  });
+
+  it('rechaza la variante sin precio y acepta la que sí lo tiene', () => {
+    expect(() => buildPublicItems([{ productId: 'mix', variantId: 'a', quantity: 1 }], catalogo, {})).toThrow('PRECIO_NO_DISPONIBLE');
+    expect(buildPublicItems([{ productId: 'mix', variantId: 'b', quantity: 1 }], catalogo, {})[0].unitPrice).toBe(900);
+  });
+
+  it('no estorba a un pedido normal', () => {
+    expect(buildPublicItems([{ productId: 'con', quantity: 2 }], catalogo, {})[0].subtotal).toBe(2400);
+  });
+
+  it('un carrito con uno bueno y uno sin precio se cae entero', () => {
+    // Mejor rechazarlo todo que entregar medio pedido sin avisar.
+    expect(() => buildPublicItems([{ productId: 'con', quantity: 1 }, { productId: 'sin', quantity: 1 }], catalogo, {})).toThrow('PRECIO_NO_DISPONIBLE');
+  });
+});
+
+describe('el texto del cliente se guarda sin etiquetas', () => {
+  // React las escapa al pintarlas, así que en la web nunca hubo riesgo. Pero ese mismo nombre
+  // sale por puertas que no escapan nada: el mensaje de WhatsApp, un PDF, una exportación.
+  it('deja el texto sin poder formar una etiqueta', () => {
+    expect(cleanText('<img src=x onerror=alert(1)>Juan')).toBe('img src=x onerror=alert(1)Juan');
+    expect(cleanText('<script>alert(1)</script>')).toBe('scriptalert(1)/script');
+    expect(cleanText('Juan')).not.toContain('<');
+  });
+
+  it('no se come el texto que hay entre los signos', () => {
+    // Borrar <...> entero mutilaba notas de entrega de verdad: "entregar < 5pm, portón > el
+    // azul" se quedaba en "entregar  el azul".
+    expect(cleanText('entregar < 5pm, portón > el azul')).toBe('entregar  5pm, portón  el azul');
+  });
+
+  it('no estropea un nombre normal, con acentos y signos', () => {
+    expect(cleanText('José Pérez-Núñez (Oficina #3)')).toBe('José Pérez-Núñez (Oficina #3)');
+    expect(cleanText('Entregar 2do piso, timbre "B"')).toBe('Entregar 2do piso, timbre "B"');
+  });
+
+  it('sigue recortando al máximo pedido', () => {
+    expect(cleanText('A'.repeat(900), 120)).toHaveLength(120);
   });
 });
