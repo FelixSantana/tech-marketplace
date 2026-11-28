@@ -341,6 +341,9 @@
 /* El numero de una cotizacion (20261120-B) no se parte: cortado en dos lineas deja de
    leerse como un numero. */
 .orders-table td.order-id{white-space:nowrap}
+/* "Ya es orden": una cotización no se convierte dos veces. En vez de esconder el botón sin
+   explicar nada, se dice qué pasó. */
+.cot-convertida{display:inline-flex;align-items:center;height:34px;padding:0 11px;margin-right:7px;border-radius:9px;background:color-mix(in srgb,#40c76a 14%,var(--bg-elev));color:var(--text);border:1px solid color-mix(in srgb,#40c76a 42%,var(--border));font-size:12px;font-weight:600;white-space:nowrap}
 .cot-vencida{display:block;margin-top:4px;color:var(--danger);font-size:10.5px;font-weight:700}
 /* La vista previa del PDF. Va por encima del panel (z-index 300) y ocupa la pantalla entera:
    lo que se mira aqui es el papel que va a recibir un cliente, y mirarlo por una rendija no

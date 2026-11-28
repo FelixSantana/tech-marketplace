@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { buildPublicItems, buildAdminItems, applyInventoryDeduction, cleanText } = require('./orders-logic.cjs');
+const { buildPublicItems, buildAdminItems, applyInventoryDeduction, cleanText, reservasDeOrdenes } = require('./orders-logic.cjs');
 
 const catalogo = () => ({
   products: [
@@ -202,5 +202,41 @@ describe('el texto del cliente se guarda sin etiquetas', () => {
 
   it('sigue recortando al máximo pedido', () => {
     expect(cleanText('A'.repeat(900), 120)).toHaveLength(120);
+  });
+});
+
+describe('líneas sueltas: lo que se vende y no está en el catálogo', () => {
+  // Un servicio, una instalación, un plan mensual, un equipo comprado para ese cliente. Media
+  // cotización de un revendedor es eso, y una orden solo admitía productos publicados.
+  const catalogo = { products: [{ id: 'p1', name: 'Laptop', price: 5000, stockQty: 4 }], settings: {} };
+
+  it('una línea sin productId se acepta con su nombre y su precio', () => {
+    const [l] = buildAdminItems([{ name: 'Instalación en sitio', quantity: 2, unitPrice: 1500 }], catalogo);
+    expect(l).toMatchObject({ productId: null, name: 'Instalación en sitio', quantity: 2, unitPrice: 1500, subtotal: 3000, suelta: true });
+  });
+
+  it('una línea suelta sin nombre sigue siendo un error', () => {
+    expect(() => buildAdminItems([{ quantity: 1, unitPrice: 100 }], catalogo)).toThrow('INVALID_PRODUCT');
+  });
+
+  it('un productId que no existe sigue fallando: eso es un producto borrado, no una línea suelta', () => {
+    expect(() => buildAdminItems([{ productId: 'fantasma', quantity: 1 }], catalogo)).toThrow('INVALID_PRODUCT');
+  });
+
+  it('se mezclan con productos del catálogo en la misma orden', () => {
+    const items = buildAdminItems([{ productId: 'p1', quantity: 1 }, { name: 'Traslado', quantity: 1, unitPrice: 800 }], catalogo);
+    expect(items.map((i) => i.productId)).toEqual(['p1', null]);
+    expect(items.reduce((s, i) => s + i.subtotal, 0)).toBe(5800);
+  });
+
+  it('NO tocan el inventario al completar la orden', () => {
+    const orden = { products: buildAdminItems([{ productId: 'p1', quantity: 2 }, { name: 'Traslado', quantity: 1, unitPrice: 800 }], catalogo) };
+    const despues = applyInventoryDeduction(catalogo, orden);
+    expect(despues.products[0].stockQty).toBe(2);
+  });
+
+  it('NO apartan unidades de nada', () => {
+    const orden = { status: 'pending', products: [{ productId: null, variantId: null, quantity: 5 }] };
+    expect(reservasDeOrdenes([orden])).toEqual({});
   });
 });

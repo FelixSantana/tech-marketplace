@@ -45,6 +45,8 @@ function reservasDeOrdenes(orders) {
     if (orden.inventoryDeducted) continue;
     if (!ESTADOS_QUE_RETIENEN.includes(orden.status)) continue;
     for (const linea of orden.products || []) {
+      // Una linea suelta no aparta nada: no sale de ningun almacen.
+      if (!linea.productId) continue;
       const k = claveArticulo(linea.productId, linea.variantId);
       mapa[k] = (mapa[k] || 0) + Math.max(0, Math.floor(Number(linea.quantity) || 0));
     }
@@ -108,10 +110,27 @@ function buildPublicItems(inputItems, catalog, reservas) {
   return items;
 }
 
+// Una linea SUELTA: algo que se vende y no esta en el catalogo. Un servicio, una instalacion,
+// un plan mensual, un equipo que se compro para ese cliente concreto. La mitad del trabajo de
+// un revendedor es eso, y hasta ahora una orden solo admitia productos publicados.
+//
+// Lleva productId en null a proposito, y por eso el descuento de inventario la salta: no hay
+// nada que descontar de algo que no existe en el almacen.
+function makeLineSuelta(raw) {
+  const name = cleanText(raw.name || raw.descripcion, 180);
+  if (!name) throw new Error('INVALID_PRODUCT');
+  const quantity = Math.max(1, Math.floor(Number(raw.quantity || raw.qty || 1)));
+  const unitPrice = money(raw.unitPrice ?? raw.price ?? raw.precio);
+  return { productId: null, variantId: null, name, quantity, unitPrice, subtotal: money(unitPrice * quantity), suelta: true };
+}
+
 function buildAdminItems(inputItems, catalog) {
   const map = catalogMap(catalog);
   if (!Array.isArray(inputItems) || !inputItems.length) throw new Error('ORDER_PRODUCTS_REQUIRED');
   return inputItems.map((raw) => {
+    // Sin productId se entiende que es una linea suelta, no un producto que falta: asi una
+    // cotizacion con servicios puede convertirse en orden sin inventarse productos de catalogo.
+    if (!raw.productId && !raw.id) return makeLineSuelta(raw);
     const product = map.get(String(raw.productId || raw.id));
     if (!product) throw new Error('INVALID_PRODUCT');
     const { variant, variantId } = resolveVariant(product, raw);
@@ -133,6 +152,8 @@ function applyInventoryDeduction(catalog, order) {
   // o de la misma variante, y validarlas por separado dejaba pasar mas de lo que hay.
   const pedido = new Map();
   for (const item of lines) {
+    // Las lineas sueltas no tocan el inventario: no hay producto del que descontar.
+    if (!item.productId) continue;
     const clave = `${item.productId}::${item.variantId || ''}`;
     const antes = pedido.get(clave);
     const quantity = Math.max(0, Math.floor(Number(item.quantity || 0)));

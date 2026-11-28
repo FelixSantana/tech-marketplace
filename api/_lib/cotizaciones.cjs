@@ -78,9 +78,10 @@ function cuentasDe(lineas, itbisPorciento, itbisIncluido) {
 
 const totalDe = (lineas, itbisPorciento, itbisIncluido) => cuentasDe(lineas, itbisPorciento, itbisIncluido).total;
 
-// Los campos que el panel puede escribir. Ni `id`, ni `numero`, ni `sufijo`, ni las fechas de
-// creacion: esos los pone el servidor y no se aceptan del cuerpo, porque un numero repetido
-// convierte dos papeles distintos en el mismo documento a ojos del cliente.
+// Los campos que el panel puede escribir. Ni `id`, ni `numero`, ni `sufijo`, ni `ordenId`, ni
+// las fechas de creacion: esos los pone el servidor y no se aceptan del cuerpo, porque un
+// numero repetido convierte dos papeles distintos en el mismo documento a ojos del cliente, y
+// un `ordenId` escrito a mano dejaria una cotizacion apuntando a una orden que no existe.
 function camposDelCuerpo(body) {
   const b = body || {};
   const lineas = lineasValidas(b.lineas);
@@ -158,13 +159,44 @@ function actualizarCotizacion(actual, body, existentes) {
     ...campos,
     id: actual.id,
     numero: actual.numero,
+    // El enlace a la orden que salio de esta cotizacion sobrevive a cualquier edicion.
+    ...(actual.ordenId ? { ordenId: actual.ordenId } : {}),
     sufijo: cambioDeDia || !actual.sufijo ? sufijoDelDia(existentes, campos.fecha, actual.id) : actual.sufijo,
     createdAt: actual.createdAt,
     updatedAt: new Date().toISOString(),
   };
 }
 
+// El numero que sale impreso: 20261120-A. Mismo calculo que en el navegador
+// (src/lib/cotizacion.js), y una prueba cruzada comprueba que no se separan.
+function numeroDeCotizacion(cotizacion) {
+  const c = cotizacion || {};
+  const fecha = fechaValida(c.fecha) ? c.fecha : hoyISO();
+  const sufijo = texto(c.sufijo, 4).toUpperCase() || letraDeOrden(entero(c.numero, 1, 9999999, 1) - 1);
+  return `${fecha.replace(/-/g, '')}-${sufijo}`;
+}
+
+// Las lineas de la cotizacion, tal como las quiere una orden.
+//
+// Se manda el PRECIO FINAL de cada renglon —el que lleva el ITBIS dentro—, no la base: la orden
+// cobra lo que se le prometio al cliente en el papel, y su total tiene que coincidir al centimo
+// con el de la cotizacion. Desglosar el impuesto es cosa del documento, no del cobro.
+//
+// Una linea del catalogo viaja con su productId para que el inventario se descuente al
+// completar la orden. Una linea escrita a mano viaja sin el, y entonces es una linea suelta:
+// cuenta para el total y no toca el almacen.
+function lineasParaOrden(cotizacion) {
+  return ((cotizacion && cotizacion.lineas) || []).map((l) => ({
+    ...(l.productId ? { productId: l.productId } : {}),
+    ...(l.variantId ? { variantId: l.variantId } : {}),
+    name: l.descripcion,
+    quantity: l.cantidad,
+    unitPrice: l.precio,
+  }));
+}
+
 module.exports = {
+  lineasParaOrden, numeroDeCotizacion,
   COTIZACIONES_KEY, MAX_GUARDADAS, MAX_LINEAS, MAX_NOTA, MAX_DETALLE, VALIDEZ_POR_DEFECTO, MAX_ITBIS, MONEDAS, ESTADOS,
   limpiarLinea, lineasValidas, cuentasDe, totalDe, camposDelCuerpo,
   siguienteNumero, letraDeOrden, sufijoDelDia, crearCotizacion, actualizarCotizacion,
