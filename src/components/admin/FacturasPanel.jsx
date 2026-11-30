@@ -4,6 +4,7 @@ import {
   ESTADOS_PAGO, numeroDeFactura, cuentasDeFactura, formaDePago, MAX_NOTA, AVISO_SIN_NCF,
 } from '../../lib/factura';
 import { pdfDeFactura, descargarArchivo, abrirEnPestana } from '../../lib/facturaPdf';
+import { ajustesDeEnvio } from '../../lib/envio';
 import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=facturas';
@@ -101,6 +102,7 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
       clienteRnc: f.clienteRnc || '', fecha: f.fecha || '', vendedor: f.vendedor || '',
       condicionPago: f.condicionPago || '', metodoPago: f.metodoPago || '', referenciaPago: f.referenciaPago || '',
       estadoPago: f.estadoPago || 'pendiente', nota: f.nota || '',
+      descuento: Number(f.descuento || 0), envio: Number(f.envio || 0),
     });
   };
   const cerrar = () => { setEditando(null); setForm(null); };
@@ -115,6 +117,15 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
 
   if (editando && form) {
     const factura = lista.find((f) => f.id === editando) || {};
+    // Las cuentas se recalculan con lo que hay escrito AHORA, no con lo guardado: el envío y el
+    // descuento mueven el total, y se ve moverse antes de guardar. El servidor vuelve a hacer
+    // esta misma cuenta al recibir el PUT, así que lo de aquí es solo para mirar.
+    const cuentas = cuentasDeFactura({ ...factura, ...form });
+    const monedaForm = factura.moneda || monedaTienda;
+    const zonas = ajustesDeEnvio(settings).zonas;
+    // Qué zona corresponde al monto escrito. Si dos zonas cuestan lo mismo gana la primera: da
+    // igual, porque lo que se guarda es el monto, no la zona.
+    const zonaQueCuadra = (zonas.find((z) => z.precio > 0 && z.precio === Number(form.envio)) || {}).id || '';
     return (
       <div>
         <div className="panel-head">
@@ -136,7 +147,27 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
           <label htmlFor={`${uid}-estado`}>Estado<select id={`${uid}-estado`} value={form.estadoPago} onChange={(e) => setForm({ ...form, estadoPago: e.target.value })}>{ESTADOS_PAGO.map((e2) => <option key={e2.valor} value={e2.valor}>{e2.nombre}</option>)}</select></label>
           <label htmlFor={`${uid}-metodo`}>Forma de pago<input id={`${uid}-metodo`} value={form.metodoPago} placeholder="Transferencia, efectivo…" onChange={(e) => setForm({ ...form, metodoPago: e.target.value })} /></label>
           <label htmlFor={`${uid}-ref`}>Referencia<input id={`${uid}-ref`} value={form.referenciaPago} placeholder="Número de operación" onChange={(e) => setForm({ ...form, referenciaPago: e.target.value })} /></label>
+          {/* Envío y descuento se aplican SOBRE el total, no dentro del impuesto: así es como
+              los calculó el pedido, y si aquí se gravaran, la factura y la orden dirían cifras
+              distintas por la misma venta. Por eso tampoco son un renglón más. */}
+          <label htmlFor={`${uid}-envio`}>Envío<input id={`${uid}-envio`} type="number" min="0" step="0.01" value={form.envio} onChange={(e) => setForm({ ...form, envio: e.target.value })} /></label>
+          {zonas.length > 0 && (
+            <label htmlFor={`${uid}-zona`}>Cobrar la zona
+              <select id={`${uid}-zona`} value={zonaQueCuadra} onChange={(e) => { const z = zonas.find((x) => x.id === e.target.value); setForm({ ...form, envio: z ? z.precio : 0 }); }}>
+                <option value="">Monto a mano</option>
+                {zonas.map((z) => <option key={z.id} value={z.id}>{z.nombre} — {money(z.precio, monedaForm)}</option>)}
+              </select>
+            </label>
+          )}
+          <label htmlFor={`${uid}-desc`}>Descuento<input id={`${uid}-desc`} type="number" min="0" step="0.01" value={form.descuento} onChange={(e) => setForm({ ...form, descuento: e.target.value })} /></label>
           <label htmlFor={`${uid}-nota`}>Nota<textarea id={`${uid}-nota`} rows={3} maxLength={MAX_NOTA} value={form.nota} onChange={(e) => setForm({ ...form, nota: e.target.value })} /></label>
+        </div>
+        <div className="cotizacion-cuentas">
+          <div><span>Subtotal</span><strong className="mono">{money(cuentas.subtotal, monedaForm)}</strong></div>
+          {cuentas.tasa > 0 && <div><span>ITBIS {cuentas.tasa}%{cuentas.incluido ? ' (incluido en los precios)' : ''}</span><strong className="mono">{money(cuentas.itbis, monedaForm)}</strong></div>}
+          {cuentas.descuento > 0 && <div><span>Descuento</span><strong className="mono">−{money(cuentas.descuento, monedaForm)}</strong></div>}
+          {cuentas.envio > 0 && <div><span>Envío</span><strong className="mono">{money(cuentas.envio, monedaForm)}</strong></div>}
+          <div className="cotizacion-cuentas-total"><span>Total</span><strong className="mono">{money(cuentas.total, monedaForm)}</strong></div>
         </div>
         <div className="form-actions">
           <button className="btn-secondary" onClick={cerrar}>Cancelar</button>
