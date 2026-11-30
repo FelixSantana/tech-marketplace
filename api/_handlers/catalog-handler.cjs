@@ -24,9 +24,25 @@ async function respaldar(catalog) {
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  // Subir y borrar fotos cuelga de esta funcion: /api/catalog?recurso=upload.
+  //
+  // El plan de Vercel de esta tienda permite 12 funciones y estaban las 12 ocupadas. Esta es la
+  // fusion que menos duele: las fotos SON del catalogo —se suben desde el formulario de un
+  // producto y se borran cuando se borra el producto—, asi que la ruta queda donde ya vivia su
+  // dueño. Y libera un hueco para lo que venga.
+  //
+  // Se reparte ANTES de kvConfigured porque subir no necesita Redis, y se carga con un require
+  // perezoso: un problema de @vercel/blob no puede tumbar el archivo entero y con el la lectura
+  // del catalogo, que es lo que pinta la tienda. La misma leccion que con web-push.
+  if (req.query && req.query.recurso === 'upload') {
+    try { return await require('./upload-handler.cjs')(req, res); }
+    catch (e) { console.error('upload error', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo procesar la imagen.' }); }
+  }
+
   if (!kvConfigured()) return res.status(503).json({ error: 'DB_NOT_CONNECTED' });
   try {
     // reservas viaja junto al catalogo para que la tienda muestre lo disponible, no el stock en

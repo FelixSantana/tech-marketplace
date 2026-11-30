@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { parseDataUrl, buildPathname, blobConfigured, blobToken, opcionesDeAlmacen, MAX_BYTES } = require('./upload-logic.cjs');
+const { parseDataUrl, buildPathname, blobConfigured, blobToken, opcionesDeAlmacen, MAX_BYTES, esPrivado, accesoDe } = require('./upload-logic.cjs');
 
 const dataUrl = (mime, bytes) => `data:${mime};base64,${Buffer.alloc(bytes, 7).toString('base64')}`;
 
@@ -134,5 +134,31 @@ describe('autenticacion contra el almacen de fotos', () => {
   it('sin nada, la tienda sigue funcionando con las fotos dentro del catalogo', () => {
     expect(blobConfigured({})).toBe(false);
     expect(opcionesDeAlmacen({})).toEqual({});
+  });
+});
+
+describe('qué se guarda en privado', () => {
+  // Las capturas de transferencia llevan nombre del titular, número de cuenta y número de
+  // operación. Guardadas en abierto, una sola URL filtrada —un reenvío, un registro, una
+  // cabecera de referencia— deja los datos bancarios de un cliente al alcance de cualquiera.
+  it('los comprobantes de pago van privados', () => {
+    expect(esPrivado('pagos')).toBe(true);
+    expect(accesoDe('pagos')).toBe('private');
+  });
+
+  it('las fotos de productos, el logo y la marca siguen públicos', () => {
+    // Están pensadas para verse. Servirlas por una función solo las haría más lentas.
+    for (const p of ['productos', 'logo', 'marca']) {
+      expect(esPrivado(p)).toBe(false);
+      expect(accesoDe(p)).toBe('public');
+    }
+  });
+
+  it('un prefijo inventado cae en productos, y por tanto público', () => {
+    // El prefijo llega del cliente: sin esto, inventarse "pagos2" sería una forma de colar un
+    // archivo en una carpeta que no existe.
+    expect(accesoDe('../pagos')).toBe('public');
+    expect(accesoDe('')).toBe('public');
+    expect(accesoDe(undefined)).toBe('public');
   });
 });
