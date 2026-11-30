@@ -1,7 +1,7 @@
-const { put, del } = require('@vercel/blob');
+const { put, del, get } = require('@vercel/blob');
 const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
-const { parseDataUrl, buildPathname, blobConfigured, opcionesDeAlmacen } = require('../_lib/upload-logic.cjs');
+const { parseDataUrl, buildPathname, blobConfigured, opcionesDeAlmacen, esPrivado } = require('../_lib/upload-logic.cjs');
 const { urlsDeRespaldos } = require('../_lib/backup-logic.cjs');
 const BACKUP_KEY = 'synaptic_catalog_bak';
 
@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST' && req.method !== 'DELETE') return res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+  if (req.method !== 'POST' && req.method !== 'DELETE' && req.method !== 'GET') return res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
 
   // Sin bucket configurado el panel sigue funcionando: guarda la foto incrustada como antes.
   if (!blobConfigured()) return res.status(503).json({ error: 'BLOB_NOT_CONFIGURED', message: 'El almacenamiento de imágenes todavía no está configurado.' });
@@ -48,14 +48,62 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, borradas, conservadas: pedidas.length - urls.length });
     }
 
+    // Servir un archivo privado al dueño. Es la otra mitad de guardarlo privado: si nadie
+    // puede verlo, tampoco sirve. Llega aqui con el token del panel ya comprobado arriba, se
+    // trae del almacen y se devuelven los bytes. No se redirige a una URL firmada: una URL
+    // firmada se puede reenviar, y el punto entero era que esto no circule.
+    if (req.method === 'GET') {
+      const url = String((req.query && req.query.archivo) || '');
+      if (!/^https?:\/\//.test(url)) return res.status(400).json({ error: 'ARCHIVO_INVALIDO' });
+      // Primero privado, y si no, publico: las evidencias de antes de este cambio siguen siendo
+      // publicas y tienen que poder verse igual.
+      let archivo = null;
+      for (const access of ['private', 'public']) {
+        try { archivo = await get(url, { access, ...opcionesDeAlmacen() }); if (archivo) break; } catch { /* se prueba el otro */ }
+      }
+      if (!archivo || !archivo.stream) return res.status(404).json({ error: 'ARCHIVO_NO_ENCONTRADO' });
+      const bytes = Buffer.from(await new Response(archivo.stream).arrayBuffer());
+      res.setHeader('Content-Type', (archivo.blob && archivo.blob.contentType) || 'application/octet-stream');
+      // Nada de cache compartida: esto es un comprobante bancario.
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.statusCode = 200;
+      return res.end(bytes);
+    }
+
     const { buffer, mime, ext } = parseDataUrl(body && body.dataUrl);
-    const blob = await put(buildPathname(ext, body.prefix), buffer, {
-      access: 'public',
-      contentType: mime,
-      addRandomSuffix: false,
-      ...opcionesDeAlmacen(),
-    });
-    return res.status(201).json({ ok: true, url: blob.url });
+    const ruta = buildPathname(ext, body.prefix);
+    const privado = esPrivado(body.prefix);
+    const opciones = { contentType: mime, addRandomSuffix: false, ...opcionesDeAlmacen() };
+
+    if (!privado) {
+      const blob = await put(ruta, buffer, { access: 'public', ...opciones });
+      return res.status(201).json({ ok: true, url: blob.url, privado: false });
+    }
+
+    // Un comprobante se guarda privado, PERO solo si despues se puede volver a leer.
+    //
+    // Los blobs privados no estan en todos los planes, y hay dos formas de que esto salga mal:
+    // que `put` falle —se ve enseguida— y que `put` funcione y luego no se pueda recuperar el
+    // archivo. La segunda es la mala: el dueño sube el comprobante, se queda tranquilo, y el
+    // dia que lo necesita descubre que no puede abrirlo.
+    //
+    // Asi que la subida se comprueba a si misma: se guarda, se intenta leer, y si no se puede
+    // se vuelve a guardar en abierto y se borra el privado. Cuesta una lectura de unos 30KB en
+    // una operacion que se hace de vez en cuando; a cambio, nunca queda un comprobante que no
+    // se pueda abrir.
+    try {
+      const blob = await put(ruta, buffer, { access: 'private', ...opciones });
+      const prueba = await get(blob.url, { access: 'private', ...opcionesDeAlmacen() });
+      if (!prueba || !prueba.stream) throw new Error('el archivo privado no se pudo releer');
+      // Se consume el flujo para no dejar la conexion a medias.
+      await new Response(prueba.stream).arrayBuffer();
+      return res.status(201).json({ ok: true, url: blob.url, privado: true });
+    } catch (e) {
+      console.error('almacen privado no utilizable, se guarda en abierto', e && e.message);
+      try { await del(ruta, opcionesDeAlmacen()); } catch { /* puede que ni llegara a existir */ }
+      const blob = await put(ruta, buffer, { access: 'public', ...opciones });
+      return res.status(201).json({ ok: true, url: blob.url, privado: false, aviso: 'PRIVADO_NO_DISPONIBLE' });
+    }
   } catch (e) {
     const message = MENSAJES[e.message];
     if (message) return res.status(400).json({ error: e.message, message });

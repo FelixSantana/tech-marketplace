@@ -1,7 +1,50 @@
-import { useId, useState } from 'react';
+import { useId, useState, useEffect } from 'react';
 import { compressImage } from '../../lib/utils';
 import { uploadImage } from '../../lib/uploadImage';
 import { metodosDisponibles, sugiereEvidencia, MAX_EVIDENCIAS } from '../../lib/pago';
+import { RUTA_SUBIDA } from '../../lib/uploadImage';
+
+// Un comprobante guardado en privado no se puede poner en un <img src>: el navegador no manda
+// la cabecera de sesión al pedir una imagen. Así que se baja con fetch —con el token— y se
+// enseña desde la memoria del navegador.
+//
+// Esa vuelta es justo lo que se quería: los bytes no salen del almacén sin una sesión del
+// dueño, y la dirección que acaba en el <img> es una de este navegador y esta pestaña, que no
+// se puede reenviar a nadie.
+function Comprobante({ url, adminToken, onQuitar }) {
+  const [enlace, setEnlace] = useState('');
+  const [error, setError] = useState(false);
+
+  // eslint-disable-next-line react/set-state-in-effect
+  useEffect(() => {
+    let vivo = true;
+    let creado = '';
+    (async () => {
+      try {
+        const r = await fetch(`${RUTA_SUBIDA}&archivo=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${adminToken}` } });
+        if (!r.ok) throw new Error(String(r.status));
+        const blob = await r.blob();
+        if (!vivo) return;
+        creado = URL.createObjectURL(blob);
+        setEnlace(creado);
+      } catch (e) {
+        console.error('comprobante', e);
+        if (vivo) setError(true);
+      }
+    })();
+    return () => { vivo = false; if (creado) URL.revokeObjectURL(creado); };
+  }, [url, adminToken]);
+
+  return (
+    <div className="pago-miniatura">
+      {/* Se abre en otra pestaña porque una captura de transferencia hay que poder leerla: el
+          número de operación no se distingue en una miniatura. */}
+      {enlace ? <a href={enlace} target="_blank" rel="noopener noreferrer"><img src={enlace} alt="Comprobante de pago" /></a>
+        : <span className="pago-miniatura-vacia">{error ? 'No se pudo abrir' : '…'}</span>}
+      <button type="button" className="pago-quitar" onClick={onQuitar} aria-label="Quitar este comprobante" title="Quitar">✕</button>
+    </div>
+  );
+}
 
 // Como se pago esta orden. Metodo, referencia y comprobantes.
 //
@@ -29,13 +72,19 @@ export default function PagoForm({ pago, setPago, settings, adminToken, showToas
     setSubiendo(true);
     try {
       const nuevas = [];
+      let avisoAbierto = false;
       for (const archivo of archivos.slice(0, sitio)) {
         const comprimida = await compressImage(archivo);
         const r = await uploadImage(comprimida, adminToken, 'pagos');
         if (r.error) { showToast(r.error); continue; }
         if (r.incrustada) { showToast('No se pudo subir el comprobante al almacén. Vuelve a intentarlo.'); continue; }
+        if (r.privado === false) avisoAbierto = true;
         nuevas.push(r.url);
       }
+      // Si el almacen no admite privados, el comprobante quedo en abierto. Se dice: son datos
+      // bancarios de un cliente y callarlo seria decidir por el.
+      if (avisoAbierto) showToast('Ese comprobante quedó guardado sin protección: tu almacén no admite archivos privados.');
+
       if (nuevas.length) setPago({ ...pago, evidencias: [...evidencias, ...nuevas] });
       if (archivos.length > sitio) showToast(`Solo caben ${MAX_EVIDENCIAS} comprobantes por orden.`);
     } finally {
@@ -77,12 +126,7 @@ export default function PagoForm({ pago, setPago, settings, adminToken, showToas
         {evidencias.length > 0 && (
           <div className="pago-miniaturas">
             {evidencias.map((url) => (
-              <div className="pago-miniatura" key={url}>
-                {/* Se abre en otra pestaña porque una captura de transferencia hay que poder
-                    leerla: el numero de operacion no se distingue en una miniatura. */}
-                <a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt="Comprobante de pago" /></a>
-                <button type="button" className="pago-quitar" onClick={() => quitar(url)} aria-label="Quitar este comprobante" title="Quitar">✕</button>
-              </div>
+              <Comprobante key={url} url={url} adminToken={adminToken} onQuitar={() => quitar(url)} />
             ))}
           </div>
         )}

@@ -121,7 +121,7 @@ export function useCatalog() {
         // Va despues y aparte a proposito: si el borrado falla, el catalogo ya quedo bien.
         const sobran = fotosQueSobran(fresco, payload);
         if (sobran.length) {
-          fetch('/api/upload', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken }, body: JSON.stringify({ urls: sobran }) })
+          fetch('/api/catalog?recurso=upload', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken }, body: JSON.stringify({ urls: sobran }) })
             .catch((e) => console.error('no se pudieron borrar fotos sin usar', e));
         }
         return true;

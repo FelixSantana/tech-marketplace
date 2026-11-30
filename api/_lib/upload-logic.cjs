@@ -33,6 +33,20 @@ const PREFIJO_POR_DEFECTO = 'productos';
 
 const prefijoValido = (p) => (PREFIJOS.includes(p) ? p : PREFIJO_POR_DEFECTO);
 
+// Las carpetas cuyo contenido NO puede quedar en abierto.
+//
+// `pagos` son capturas de transferencias: llevan nombre del titular, numero de cuenta y numero
+// de operacion. El almacen las guardaba como publicas —URL imposible de adivinar, pero publica—
+// y eso significa que una sola URL filtrada (un reenvio, un registro, una cabecera de
+// referencia) deja los datos bancarios de un cliente al alcance de cualquiera.
+//
+// Las fotos de productos, el logo y los iconos de marca SI son publicos: estan pensados para
+// verse, y servirlos por una funcion solo los haria mas lentos.
+const PREFIJOS_PRIVADOS = ['pagos'];
+
+const esPrivado = (prefix) => PREFIJOS_PRIVADOS.includes(prefijoValido(prefix));
+const accesoDe = (prefix) => (esPrivado(prefix) ? 'private' : 'public');
+
 // Nombre unico por subida: el bucket nunca sobrescribe una foto que otro producto siga usando.
 function buildPathname(ext, prefix) {
   const unico = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
@@ -68,4 +82,4 @@ function opcionesDeAlmacen(env = process.env) {
   return token ? { token } : {};
 }
 
-module.exports = { parseDataUrl, buildPathname, prefijoValido, blobConfigured, blobToken, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES, PREFIJOS };
+module.exports = { parseDataUrl, buildPathname, prefijoValido, blobConfigured, blobToken, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES, PREFIJOS, PREFIJOS_PRIVADOS, esPrivado, accesoDe };
