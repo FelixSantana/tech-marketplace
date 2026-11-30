@@ -19,6 +19,12 @@ function money(value) { const n = Number(value); return Number.isFinite(n) && n 
 function catalogMap(catalog) { return new Map((catalog.products || []).map((p) => [String(p.id), p])); }
 
 function hasVariants(p) { return Array.isArray(p.variants) && p.variants.length > 0; }
+// Lo que se trae por encargo no sale de ningun almacen: no tiene stock que comprobar ni que
+// descontar. Ver src/lib/vitrina.js para el porque.
+const { esPorEncargo, MAX_POR_ENCARGO } = (() => {
+  const v = require('./vitrina.cjs');
+  return { esPorEncargo: v.esPorEncargo, MAX_POR_ENCARGO: 20 };
+})();
 function getVariants(p) { return Array.isArray(p.variants) ? p.variants : []; }
 function findVariant(p, variantId) { if (!variantId) return null; return getVariants(p).find((v) => String(v.id) === String(variantId)) || null; }
 function variantStock(v) { const n = Number(v.stockQty); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0; }
@@ -45,6 +51,8 @@ function reservasDeOrdenes(orders) {
     if (orden.inventoryDeducted) continue;
     if (!ESTADOS_QUE_RETIENEN.includes(orden.status)) continue;
     for (const linea of orden.products || []) {
+      // Ni una linea suelta ni una de encargo apartan nada: no salen de ningun almacen.
+      if (!linea.productId || linea.porEncargo) continue;
       const k = claveArticulo(linea.productId, linea.variantId);
       mapa[k] = (mapa[k] || 0) + Math.max(0, Math.floor(Number(linea.quantity) || 0));
     }
@@ -69,6 +77,9 @@ function resolveVariant(product, raw) {
 function makeLine(product, variant, variantId, quantity, unitPrice, nameOverride) {
   const line = {
     productId: product.id,
+    // Queda escrito en la linea: la orden puede completarse meses despues, cuando el producto
+    // ya no exista o haya dejado de ser por encargo, y el inventario no debe tocarse igual.
+    ...(esPorEncargo(product) ? { porEncargo: true } : {}),
     variantId: variantId || null,
     name: cleanText(nameOverride || product.name, 180),
     quantity,
@@ -92,11 +103,17 @@ function buildPublicItems(inputItems, catalog, reservas) {
     const quantity = Math.floor(Number(raw.quantity || raw.qty || 0));
     if (!product || quantity < 1 || quantity > 999) throw new Error('INVALID_PRODUCT');
     const { variant, variantId } = resolveVariant(product, raw);
-    const enStock = variant ? variantStock(variant) : Number(product.stockQty ?? product.stock ?? 0);
     const k = claveArticulo(product.id, variantId);
     pedidoHastaAhora[k] = (pedidoHastaAhora[k] || 0) + quantity;
-    const available = enStock - apartadoDe(reservas, product.id, variantId);
-    if (enStock >= 0 && pedidoHastaAhora[k] > available) throw new Error('INSUFFICIENT_STOCK');
+    // Por encargo no se comprueba stock —no lo hay—, pero sí un tope: sin ninguno, un error de
+    // tecleo se convierte en un pedido de 500 laptops que hay que cancelar a mano.
+    if (esPorEncargo(product)) {
+      if (pedidoHastaAhora[k] > MAX_POR_ENCARGO) throw new Error('TOPE_POR_ENCARGO');
+    } else {
+      const enStock = variant ? variantStock(variant) : Number(product.stockQty ?? product.stock ?? 0);
+      const available = enStock - apartadoDe(reservas, product.id, variantId);
+      if (enStock >= 0 && pedidoHastaAhora[k] > available) throw new Error('INSUFFICIENT_STOCK');
+    }
     const unitPrice = money(variant ? variant.price : product.price);
     // Precio 0 no es gratis: es un producto sin precio puesto. La tienda lo enseña como
     // "Precio a consultar" y sin boton de comprar, pero eso es la tarjeta, no una cerradura:
@@ -108,10 +125,27 @@ function buildPublicItems(inputItems, catalog, reservas) {
   return items;
 }
 
+// Una linea SUELTA: algo que se vende y no esta en el catalogo. Un servicio, una instalacion,
+// un plan mensual, un equipo que se compro para ese cliente concreto. La mitad del trabajo de
+// un revendedor es eso, y hasta ahora una orden solo admitia productos publicados.
+//
+// Lleva productId en null a proposito, y por eso el descuento de inventario la salta: no hay
+// nada que descontar de algo que no existe en el almacen.
+function makeLineSuelta(raw) {
+  const name = cleanText(raw.name || raw.descripcion, 180);
+  if (!name) throw new Error('INVALID_PRODUCT');
+  const quantity = Math.max(1, Math.floor(Number(raw.quantity || raw.qty || 1)));
+  const unitPrice = money(raw.unitPrice ?? raw.price ?? raw.precio);
+  return { productId: null, variantId: null, name, quantity, unitPrice, subtotal: money(unitPrice * quantity), suelta: true };
+}
+
 function buildAdminItems(inputItems, catalog) {
   const map = catalogMap(catalog);
   if (!Array.isArray(inputItems) || !inputItems.length) throw new Error('ORDER_PRODUCTS_REQUIRED');
   return inputItems.map((raw) => {
+    // Sin productId se entiende que es una linea suelta, no un producto que falta: asi una
+    // cotizacion con servicios puede convertirse en orden sin inventarse productos de catalogo.
+    if (!raw.productId && !raw.id) return makeLineSuelta(raw);
     const product = map.get(String(raw.productId || raw.id));
     if (!product) throw new Error('INVALID_PRODUCT');
     const { variant, variantId } = resolveVariant(product, raw);
@@ -133,6 +167,8 @@ function applyInventoryDeduction(catalog, order) {
   // o de la misma variante, y validarlas por separado dejaba pasar mas de lo que hay.
   const pedido = new Map();
   for (const item of lines) {
+    // Ni las lineas sueltas ni las de encargo tocan el inventario: no hay nada que descontar.
+    if (!item.productId || item.porEncargo) continue;
     const clave = `${item.productId}::${item.variantId || ''}`;
     const antes = pedido.get(clave);
     const quantity = Math.max(0, Math.floor(Number(item.quantity || 0)));

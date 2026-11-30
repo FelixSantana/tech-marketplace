@@ -23,7 +23,7 @@
 
 const { slugProducto } = require('./rutas.cjs');
 const { nombreDeTienda } = require('./tienda.cjs');
-const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar } = require('./vitrina.cjs');
+const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -98,6 +98,9 @@ function tarjetasDePortada(catalog) {
       (precioAConsultar(precioDesde(p))
         ? `<div class="card-price mono sin-precio">${escapar(TEXTO_SIN_PRECIO)}</div>`
         : `<div class="card-price mono">${desde}<span class="currency">${moneda}</span>${escapar(precio)}${oferta ? `<span class="precio-antes">${moneda} ${escapar(oferta.antes.toLocaleString('es-DO'))}</span>` : ''}</div>`),
+      // El plazo del encargo, igual que en la tarjeta de React: si el HTML servido lo callara,
+      // el dato aparecería de golpe al montar y parecería que la página cambia sola.
+      plazoDeEncargo(p) ? `<div class="card-encargo">${escapar(plazoDeEncargo(p))}</div>` : '',
       '</div></article>',
     ].join('');
   }).join('');
@@ -131,7 +134,9 @@ function listaEstructurada(catalog, base) {
           // Solo se declara la moneda cuando tiene la forma de un codigo ISO. "RD$" no lo es, y
           // una moneda invalida invalida la oferta entera a ojos de Google.
           ...(/^[A-Z]{3}$/.test(String(moneda).trim()) ? { priceCurrency: String(moneda).trim() } : {}),
-          availability: 'https://schema.org/InStock',
+          // Por encargo no es "en stock": se consigue. BackOrder es justo eso en el
+          // vocabulario de Google, y decirlo evita prometer una entrega inmediata.
+          availability: esPorEncargo(p) ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock',
         } }),
       },
     })),

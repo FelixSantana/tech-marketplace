@@ -87,6 +87,34 @@ export function precioAConsultar(valor) {
   return !Number.isFinite(n) || n <= 0;
 }
 
+// --- Por encargo ---
+//
+// Un producto que no se tiene en el almacen pero se consigue. Es media vida de un revendedor:
+// el cliente pide, y ENTONCES se compra al proveedor. Hasta ahora eso obligaba a mentir en el
+// stock —poner un 5 de unidades que no existen— o a publicarlo como agotado, que es decirle al
+// cliente que no se moleste.
+//
+// Un producto por encargo no tiene stock, asi que no se agota, no avisa de "ultimas unidades",
+// no aparta unidades y no descuenta inventario al completar la orden. Lo que si hace es decir
+// cuanto tarda, que es la unica pregunta que le queda al cliente.
+export const PLAZO_POR_DEFECTO = 'Se consigue en 24 a 48 horas';
+export const MAX_PLAZO = 80;
+// Tope de unidades pedibles de algo que todavia hay que ir a comprar. Sin ningun limite, un
+// error de tecleo se convierte en un pedido de 500 laptops que hay que cancelar a mano.
+export const MAX_POR_ENCARGO = 20;
+
+export const esPorEncargo = (producto) => Boolean(producto && producto.porEncargo);
+
+export function plazoDeEncargo(producto) {
+  if (!esPorEncargo(producto)) return '';
+  return texto(producto.plazoEncargo, MAX_PLAZO) || PLAZO_POR_DEFECTO;
+}
+
+export function limpiarEncargo(porEncargo, plazo) {
+  if (!porEncargo) return null;
+  return { porEncargo: true, plazoEncargo: texto(plazo, MAX_PLAZO) };
+}
+
 // --- Urgencia: últimas unidades ---
 //
 // Automatico, a partir del stock que ya se lleva. Es la unica de las cuatro que no da trabajo
@@ -94,6 +122,9 @@ export function precioAConsultar(valor) {
 export const UMBRAL_POCAS = 2;
 
 export function quedanPocas(producto) {
+  // Lo que se trae por encargo no tiene unidades que se acaben: "quedan 2" seria inventarse
+  // una urgencia que no existe, que es justo lo que esta tienda no puede permitirse.
+  if (esPorEncargo(producto)) return false;
   const stock = getStockQty(producto);
   return stock > 0 && stock <= UMBRAL_POCAS;
 }

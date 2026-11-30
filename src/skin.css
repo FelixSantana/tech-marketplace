@@ -444,3 +444,9 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
   .icon-btn{width:40px;height:40px}
   .detail-close,.detail-share{width:40px;height:40px}
 }
+
+/* "Por encargo": no es una advertencia ni una urgencia, es un dato de entrega. Va en el tono
+   de la garantía —gris, discreto— y no en rojo ni en ámbar: nada de lo que avisar. */
+.card-encargo{margin-top:4px;font-size:11.5px;color:var(--text-muted);display:flex;align-items:center;gap:5px}
+.card-encargo::before{content:"";width:5px;height:5px;border-radius:50%;background:#2d8f6f;flex:0 0 auto}
+.detail-stock.encargo{background:color-mix(in srgb,#2d8f6f 12%,var(--bg-elev));color:var(--text);border-color:color-mix(in srgb,#2d8f6f 38%,var(--border))}

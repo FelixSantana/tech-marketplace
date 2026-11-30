@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { IconoDocumento, IconoDescargar, IconoVisto, IconoRefrescar } from '../Iconos';
+import { IconoDocumento, IconoDescargar, IconoVisto, IconoRefrescar, IconoCaja } from '../Iconos';
 import {
   ESTADOS, estadoVisible, nuevaLinea, cuentasDeCotizacion, cuentasDeLinea,
   numeroDeCotizacion, cotizacionNueva, hoyISO,
@@ -97,7 +97,7 @@ function Renglones({ lineas, catalogo, moneda, tasaItbis, itbisIncluido, onChang
   );
 }
 
-export default function CotizacionesPanel({ adminToken, products: catalogo, settings, showToast }) {
+export default function CotizacionesPanel({ adminToken, products: catalogo, settings, showToast, onOrdenCreada }) {
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
@@ -199,6 +199,24 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
   // borrador que hay en pantalla.
   const guardarYVer = async () => { const c = await guardar(); if (c) { cerrar(); await ver(c); } };
   const guardarYCerrar = async () => { const c = await guardar(); if (c) cerrar(); };
+
+  // Convertir en orden. El servidor hace las dos cosas —crear la orden y marcar la cotización—
+  // en la misma llamada: con dos llamadas desde aquí, un fallo en la segunda dejaba una orden
+  // creada y una cotización que no sabía que ya se había convertido, y la siguiente pulsación
+  // creaba una orden duplicada.
+  const convertir = async (c) => {
+    const total = money(c.total, c.moneda || monedaTienda);
+    if (!confirm(`Se creará una orden a nombre de ${c.cliente} por ${total}.\n\nLos renglones que vengan del catálogo descontarán inventario cuando completes la orden. ¿Continuar?`)) return;
+    setOcupado(true);
+    try {
+      const r = await fetch(RUTA, { method: 'POST', headers, body: JSON.stringify({ accion: 'convertir', id: c.id }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(mensajeDeFallo(r, data, 'No se pudo convertir la cotización.'));
+      showToast('Orden creada desde la cotización');
+      await cargar();
+      onOrdenCreada?.();
+    } catch (e) { showToast(e.message); } finally { setOcupado(false); }
+  };
 
   const cambiarEstado = async (c, estado) => {
     try {
@@ -331,6 +349,10 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
                   <td className="order-date">{fechaCorta(c.fecha)}</td>
                   <td className="order-actions">
                     <button className="btn-secondary" disabled={ocupado} title="Abrir el PDF en otra pestaña" onClick={() => ver(c)}><IconoVisto size={14} /> Ver</button>
+                    {/* Solo cuando ya se aceptó: convertir un borrador o algo rechazado sería
+                        crear una orden de algo que el cliente no ha aprobado. */}
+                    {c.estado === 'aceptada' && !c.ordenId && <button className="btn-secondary" disabled={ocupado} title="Crear una orden con estos renglones" onClick={() => convertir(c)}><IconoCaja size={14} /> A orden</button>}
+                    {c.ordenId && <span className="cot-convertida" title={`Orden ${c.ordenId.slice(-8)}`}>Ya es orden</span>}
                     <button className="btn-secondary" disabled={ocupado} title="Descargar el PDF" onClick={() => descargar(c)}><IconoDescargar size={14} /> Descargar</button>
                     <button className="btn-secondary" onClick={() => editar(c)}>Editar</button>
                     <button className="icon-btn danger-icon" title="Eliminar" aria-label={`Eliminar la cotización ${numeroDeCotizacion(c)}`} onClick={() => eliminar(c)}>

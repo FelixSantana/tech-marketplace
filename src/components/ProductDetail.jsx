@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getStockQty, getProductImages, hasVariants, getVariants, getVariant, getMinPrice } from '../hooks/useCatalog';
-import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO } from '../lib/vitrina';
+import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo, MAX_POR_ENCARGO } from '../lib/vitrina';
 import { rutaProducto } from '../lib/rutas';
 import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
 
@@ -28,9 +28,13 @@ export default function ProductDetail({ product, settings, onClose, onAddCart, o
   const imgs = getProductImages(product);
   const variant = getVariant(product, variantId);
   const totalStock = getStockQty(product);
-  const isOut = totalStock <= 0;
+  // Por encargo no se agota: no sale del almacen, se compra cuando el cliente lo pide. El tope
+  // existe para que un error de tecleo no se convierta en un pedido de 500 unidades.
+  const encargo = esPorEncargo(product);
+  const plazo = plazoDeEncargo(product);
+  const isOut = !encargo && totalStock <= 0;
   // Stock de lo que el cliente eligio realmente. Sin variante elegida no hay cantidad pedible.
-  const stockQty = conVariantes ? variantStock(variant) : totalStock;
+  const stockQty = encargo ? MAX_POR_ENCARGO : (conVariantes ? variantStock(variant) : totalStock);
   const faltaElegir = conVariantes && !variant;
   const unitPrice = conVariantes ? (variant ? Number(variant.price) : getMinPrice(product)) : Number(product.price);
   const estado = estadoDeProducto(product);
@@ -42,7 +46,8 @@ export default function ProductDetail({ product, settings, onClose, onAddCart, o
   const cantidad = Math.min(Math.max(1, qty), Math.max(1, stockQty));
 
   let stockLabel, stockClass;
-  if (isOut) { stockLabel = 'Agotado'; stockClass = 'out'; }
+  if (encargo && !faltaElegir) { stockLabel = plazo; stockClass = 'encargo'; }
+  else if (isOut) { stockLabel = 'Agotado'; stockClass = 'out'; }
   else if (faltaElegir) { stockLabel = `Elige ${product.variantAxis ? `una opción de ${product.variantAxis}` : 'una opción'}`; stockClass = 'low'; }
   else if (stockQty <= 0) { stockLabel = 'Esta opción está agotada'; stockClass = 'out'; }
   else if (stockQty <= 3) { stockLabel = stockQty === 1 ? 'Queda 1 disponible' : `Quedan ${stockQty} disponibles`; stockClass = 'low'; }

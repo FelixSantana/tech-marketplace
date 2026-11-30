@@ -4,6 +4,7 @@ import VariantTable from './VariantTable';
 import { compressImage, EMOJI_GRUPOS } from '../../lib/utils';
 import { limpiarEstado, contarDestacados, esDestacado } from '../../lib/vitrina';
 import VitrinaFields from './VitrinaFields';
+import { PLAZO_POR_DEFECTO, MAX_PLAZO } from '../../lib/vitrina';
 import { uploadImage } from '../../lib/uploadImage';
 import { IconoEtiqueta, IconoControles, IconoEstrella } from '../Iconos';
 
@@ -26,6 +27,8 @@ export default function ProductForm({ editingProduct, productos, categories, set
   const [estadoNota, setEstadoNota] = useState(editingProduct?.estado?.nota || '');
   const [precioAntes, setPrecioAntes] = useState(editingProduct?.precioAntes ?? '');
   const [destacado, setDestacado] = useState(esDestacado(editingProduct));
+  const [porEncargo, setPorEncargo] = useState(Boolean(editingProduct?.porEncargo));
+  const [plazoEncargo, setPlazoEncargo] = useState(editingProduct?.plazoEncargo || '');
   const [description, setDescription] = useState(editingProduct?.description || '');
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -103,11 +106,11 @@ export default function ProductForm({ editingProduct, productos, categories, set
       if (new Set(etiquetas).size !== etiquetas.length) return showToast('Hay dos opciones con el mismo nombre');
     } else {
       if (price === '' || isNaN(price) || Number(price) < 0) return showToast('Ingresa un precio válido');
-      if (stockQty === '' || isNaN(stockQty) || Number(stockQty) < 0) return showToast('Ingresa una cantidad de stock válida');
+      if (!porEncargo && (stockQty === '' || isNaN(stockQty) || Number(stockQty) < 0)) return showToast('Ingresa una cantidad de stock válida');
     }
     // Con opciones, precio y stock del producto quedan como espejo del minimo y de la suma:
     // asi una version vieja del codigo sigue mostrando algo coherente.
-    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
+    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, porEncargo: porEncargo === true, plazoEncargo: porEncargo ? plazoEncargo.trim().slice(0, MAX_PLAZO) : '', ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
     setSaving(true);
     try { await onSave(data, original); } finally { setSaving(false); }
   };
@@ -135,6 +138,22 @@ export default function ProductForm({ editingProduct, productos, categories, set
           campos pueden quedarse vacios y entonces no se dibuja nada: mejor callar que decir
           "sin especificar", que suena a que algo se esconde. */}
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoEstrella /></span><div><h3>Cómo se ve en la tienda</h3><p>Estado del equipo, oferta y si va primero en la portada.</p></div></div>
+      {/* Por encargo: no se tiene, se consigue. Es media vida de un revendedor, y hasta ahora
+          obligaba a mentir en el stock —poner unidades que no existen— o a publicarlo como
+          agotado, que es decirle al cliente que no se moleste. */}
+      {!conVariantes && (
+        <div className="field">
+          <label className="campo-casilla" htmlFor={`${uid}-encargo`}>
+            <input id={`${uid}-encargo`} type="checkbox" checked={porEncargo} onChange={(e) => setPorEncargo(e.target.checked)} />
+            <span>Este producto va por encargo</span>
+          </label>
+          <div className="hint">No se agota ni avisa de últimas unidades, y completar una orden suya no descuenta inventario. Se puede pedir igual.</div>
+          {porEncargo && (
+            <input type="text" style={{ marginTop: 9 }} maxLength={MAX_PLAZO} placeholder={PLAZO_POR_DEFECTO} value={plazoEncargo} onChange={(e) => setPlazoEncargo(e.target.value)} aria-label="Plazo de entrega del encargo" />
+          )}
+        </div>
+      )}
+
       <VitrinaFields
         estadoNivel={estadoNivel} setEstadoNivel={setEstadoNivel}
         estadoNota={estadoNota} setEstadoNota={setEstadoNota}

@@ -1,11 +1,14 @@
 import { getStockQty, getPrimaryImage, hasVariants, getMinPrice, getVariants } from '../hooks/useCatalog';
 import { rutaProducto } from '../lib/rutas';
-import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO } from '../lib/vitrina';
+import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo } from '../lib/vitrina';
 import { cuantos } from '../lib/texto';
 
 export default function ProductCard({ product, settings, onOpenDetail, onAddCart, onOrderWhatsApp }) {
   const stockQty = getStockQty(product);
-  const isOut = stockQty <= 0;
+  // Lo que va por encargo nunca esta agotado: no se tiene, se consigue.
+  const encargo = esPorEncargo(product);
+  const plazo = plazoDeEncargo(product);
+  const isOut = !encargo && stockQty <= 0;
   const img = getPrimaryImage(product);
   // Con variantes no hay un precio ni un stock unico que la tarjeta pueda usar: el cliente
   // tiene que abrir el detalle y elegir. Sin variantes, la tarjeta se comporta como siempre.
@@ -72,6 +75,7 @@ export default function ProductCard({ product, settings, onOpenDetail, onAddCart
         {/* La garantia va debajo del precio, en gris y sin gritar. Es
             la linea que en Data Import ocupa "Impuestos incluidos": una condicion
             de compra, no un adorno. Vendiendo equipos usados, es LA condicion. */}
+        {plazo && <div className="card-encargo">{plazo}</div>}
         {product.warranty && <div className="card-warranty">Garantía: {product.warranty}</div>}
         {conVariantes && <div className="card-variants-hint">{cuantos(getVariants(product).length, 'opción', 'opciones')} de {product.variantAxis}</div>}
 

@@ -3,7 +3,7 @@
 // que esto tiene que venir resuelto desde el servidor.
 
 const { nombreDeTienda } = require('./tienda.cjs');
-const { condicionDe, TEXTO_SIN_PRECIO, precioAConsultar } = require('./vitrina.cjs');
+const { condicionDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -49,7 +49,9 @@ function descripcionDe(producto, settings) {
   const desde = tieneVariantes(producto) ? 'desde ' : '';
   const garantia = producto.warranty ? ` Garantía: ${producto.warranty}.` : '';
   const detalle = producto.description ? ` ${recortar(producto.description, 110)}` : '';
-  return recortar(`${desde}${precio}.${garantia}${detalle} Pídelo por WhatsApp.`, 200);
+  // El plazo entra en la vista previa: para algo por encargo es el dato que decide.
+  const encargo = esPorEncargo(producto) ? ` ${plazoDeEncargo(producto)}.` : '';
+  return recortar(`${desde}${precio}.${garantia}${encargo}${detalle} Pídelo por WhatsApp.`, 200);
 }
 
 function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
@@ -75,7 +77,9 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
       '@type': 'Offer', url,
       priceCurrency: 'DOP',
       price: precioDesde(producto),
-      availability: disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      availability: esPorEncargo(producto)
+        ? 'https://schema.org/BackOrder'
+        : (disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'),
     } }),
   };
 
@@ -96,7 +100,7 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
       `<meta property="product:price:amount" content="${precioDesde(producto)}" />`,
       `<meta property="product:price:currency" content="DOP" />`,
     ]),
-    `<meta property="product:availability" content="${disponible ? 'in stock' : 'out of stock'}" />`,
+    `<meta property="product:availability" content="${esPorEncargo(producto) ? 'available for order' : (disponible ? 'in stock' : 'out of stock')}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapar(titulo)}" />`,
     `<meta name="twitter:description" content="${escapar(descripcion)}" />`,

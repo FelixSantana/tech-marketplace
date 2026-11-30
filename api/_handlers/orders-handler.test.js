@@ -245,3 +245,81 @@ describe('las cotizaciones comparten puerta con las órdenes', () => {
     expect(datos.synaptic_orders).toHaveLength(1);
   });
 });
+
+describe('convertir una cotización en orden', () => {
+  // Se hace en el servidor, en una sola llamada. Con dos llamadas desde el panel, un fallo en
+  // la segunda dejaba una orden creada y una cotización que no sabía que ya se había
+  // convertido: la siguiente pulsación creaba una orden duplicada, y eso se descubre cuando ya
+  // se mandó el pedido dos veces.
+  const COT = {
+    id: 'cot_1', numero: 1, sufijo: 'A', fecha: '2026-11-20', cliente: 'Mini Sweet World',
+    clienteDireccion: 'Santo Domingo', clienteTelefono: '809-555-0144', vendedor: 'Felix',
+    validezDias: 30, condicionPago: '', itbisPorciento: 18, itbisIncluido: true, moneda: '',
+    nota: '', estado: 'aceptada', total: 7000,
+    lineas: [
+      { descripcion: 'Teclado', detalle: '', cantidad: 2, precio: 1200, itbis: true, productId: 'p1' },
+      { descripcion: 'Instalación en sitio', detalle: '', cantidad: 1, precio: 4600, itbis: false },
+    ],
+  };
+  const convertir = (id = 'cot_1') => peticionDeCotizacion('POST', { accion: 'convertir', id });
+
+  it('crea la orden con los renglones del catálogo y los sueltos', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(convertir(), r);
+    expect(r.codigo).toBe(201);
+    const orden = datos.synaptic_orders[0];
+    expect(orden.customerName).toBe('Mini Sweet World');
+    expect(orden.phone).toBe('8095550144');
+    expect(orden.products.map((p) => p.productId)).toEqual(['p1', null]);
+    // El total de la orden es el de la cotización al céntimo: se cobra lo prometido en el papel.
+    expect(orden.total).toBe(7000);
+    expect(orden.cotizacionId).toBe('cot_1');
+    expect(orden.notes).toContain('20261120-A');
+  });
+
+  it('la cotización queda marcada y apuntando a la orden', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    await cargarHandler()(convertir(), respuesta());
+    expect(datos.synaptic_cotizaciones[0].ordenId).toBe(datos.synaptic_orders[0].id);
+  });
+
+  it('NO se convierte dos veces', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    await handler(convertir(), respuesta());
+    const segunda = respuesta();
+    await handler(convertir(), segunda);
+    expect(segunda.codigo).toBe(409);
+    expect(datos.synaptic_orders).toHaveLength(1);
+  });
+
+  it('editar la cotización después no borra el enlace a la orden', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    await handler(convertir(), respuesta());
+    await handler(peticionDeCotizacion('PUT', { id: 'cot_1', cliente: 'Otro nombre', lineas: [{ descripcion: 'X', cantidad: 1, precio: 10 }] }), respuesta());
+    expect(datos.synaptic_cotizaciones[0].ordenId).toBeTruthy();
+  });
+
+  it('una cotización que ya no está da 404', async () => {
+    const { fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(convertir('cot_fantasma'), r);
+    expect(r.codigo).toBe(404);
+  });
+
+  it('sin token no se convierte nada', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CATALOGO, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(peticionDeCotizacion('POST', { accion: 'convertir', id: 'cot_1' }, { conToken: false }), r);
+    expect(r.codigo).toBe(401);
+    expect(datos.synaptic_orders).toBeUndefined();
+  });
+});

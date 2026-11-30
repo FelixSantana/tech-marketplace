@@ -90,7 +90,7 @@ export default function AdminPanel({ products, reservas, categories, setCategori
           <OrdersPanel adminToken={adminToken} products={products} settings={settings} showToast={showToast} onInventoryChanged={refreshCatalog} ordenDestacada={ordenDelAviso} />
         )}
         {tab === 'cotizaciones' && (
-          <CotizacionesPanel adminToken={adminToken} products={products} settings={settings} showToast={showToast} />
+          <CotizacionesPanel adminToken={adminToken} products={products} settings={settings} showToast={showToast} onOrdenCreada={refreshCatalog} />
         )}
         {tab === 'metricas' && (
           <MetricsPanel adminToken={adminToken} showToast={showToast} />

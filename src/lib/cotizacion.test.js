@@ -225,6 +225,14 @@ describe('la versión del servidor dice lo mismo', () => {
     expect(servidor.ESTADOS.slice().sort()).toEqual(ESTADOS.map((e) => e.valor).sort());
   });
 
+  it('los dos escriben el mismo número impreso', () => {
+    // El servidor lo necesita para anotar de qué cotización salió una orden. Si se separaran,
+    // la orden citaría un número que no es el del papel que tiene el cliente.
+    for (const c of [{ fecha: '2026-11-20', sufijo: 'A' }, { fecha: '2026-10-26', sufijo: 'G' }, { fecha: '2026-11-20', numero: 3 }]) {
+      expect(servidor.numeroDeCotizacion(c)).toBe(numeroDeCotizacion(c));
+    }
+  });
+
   it('los dos rechazan la misma fecha imposible', () => {
     for (const fecha of ['2026-02-30', '2026-13-01', 'mañana', '2028-02-29', '2026-07-29']) {
       expect(servidor.camposDelCuerpo({ fecha }).fecha === fecha).toBe(limpiarCotizacion({ fecha }).fecha === fecha);

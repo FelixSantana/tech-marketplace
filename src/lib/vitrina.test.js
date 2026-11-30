@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import {
   estadoDeProducto, limpiarEstado, NIVELES_DE_ESTADO,
   ofertaDeProducto, precioAConsultar, TEXTO_SIN_PRECIO,
+  esPorEncargo, plazoDeEncargo, PLAZO_POR_DEFECTO,
   quedanPocas, textoDePocas, UMBRAL_POCAS,
   esDestacado, contarDestacados, destacadosPrimero, MAX_DESTACADOS,
 } from './vitrina';
@@ -281,5 +282,36 @@ describe('las etiquetas de estado, en los dos lados', () => {
   it('los dos recortan la nota igual', () => {
     const largo = { estado: { nivel: 'nuevo', nota: 'A'.repeat(300) } };
     expect(servidor.estadoDe(largo).nota).toBe(estadoDeProducto(largo).nota);
+  });
+});
+
+describe('por encargo', () => {
+  // No se tiene, se consigue. Hasta ahora eso obligaba a mentir en el stock —poner unidades
+  // que no existen— o a publicarlo agotado, que es decirle al cliente que no se moleste.
+  const encargo = (extra = {}) => producto({ porEncargo: true, stockQty: 0, ...extra });
+
+  it('no avisa de últimas unidades: no hay unidades que se acaben', () => {
+    expect(quedanPocas(encargo({ stockQty: 1 }))).toBe(false);
+    expect(textoDePocas(encargo({ stockQty: 1 }))).toBe('');
+  });
+
+  it('dice cuánto tarda, con el texto de la tienda o el de siempre', () => {
+    expect(plazoDeEncargo(encargo())).toBe(PLAZO_POR_DEFECTO);
+    expect(plazoDeEncargo(encargo({ plazoEncargo: 'Llega en 5 días' }))).toBe('Llega en 5 días');
+    expect(plazoDeEncargo(encargo({ plazoEncargo: '   ' }))).toBe(PLAZO_POR_DEFECTO);
+  });
+
+  it('un producto normal no dice nada de plazos', () => {
+    expect(esPorEncargo(producto())).toBe(false);
+    expect(plazoDeEncargo(producto())).toBe('');
+  });
+
+  it('el servidor dice exactamente lo mismo', () => {
+    const servidorVitrina = createRequire(import.meta.url)('../../api/_lib/vitrina.cjs');
+    expect(servidorVitrina.PLAZO_POR_DEFECTO).toBe(PLAZO_POR_DEFECTO);
+    for (const p of [encargo(), encargo({ plazoEncargo: 'Mañana' }), producto()]) {
+      expect(servidorVitrina.esPorEncargo(p)).toBe(esPorEncargo(p));
+      expect(servidorVitrina.plazoDeEncargo(p)).toBe(plazoDeEncargo(p));
+    }
   });
 });

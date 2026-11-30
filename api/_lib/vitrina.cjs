@@ -65,6 +65,15 @@ const UMBRAL_POCAS = 2;
 // anuncia como oferta, ni se declara en los datos estructurados, ni se promete en la vista
 // previa de WhatsApp. Mismo texto que usa el navegador (src/lib/vitrina.js).
 const TEXTO_SIN_PRECIO = 'Precio a consultar';
+
+// Por encargo: no se tiene, se consigue. Mismas reglas que en el navegador
+// (src/lib/vitrina.js): no se agota, no avisa de ultimas unidades y no descuenta inventario.
+const PLAZO_POR_DEFECTO = 'Se consigue en 24 a 48 horas';
+const MAX_PLAZO = 80;
+const esPorEncargo = (producto) => Boolean(producto && producto.porEncargo);
+const plazoDeEncargo = (producto) => (esPorEncargo(producto)
+  ? String(producto.plazoEncargo == null ? '' : producto.plazoEncargo).trim().slice(0, MAX_PLAZO) || PLAZO_POR_DEFECTO
+  : '');
 const precioAConsultar = (valor) => { const n = Number(valor); return !Number.isFinite(n) || n <= 0; };
 
-module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO, TEXTO_SIN_PRECIO, precioAConsultar };
+module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO, TEXTO_SIN_PRECIO, precioAConsultar, PLAZO_POR_DEFECTO, MAX_PLAZO, esPorEncargo, plazoDeEncargo };
