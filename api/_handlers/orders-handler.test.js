@@ -323,3 +323,133 @@ describe('convertir una cotización en orden', () => {
     expect(datos.synaptic_orders).toBeUndefined();
   });
 });
+
+describe('facturar', () => {
+  // Dos facturas por la misma venta es un problema de contabilidad, no un detalle. Por eso la
+  // conversión se hace en el servidor y en una sola llamada, igual que la de cotización a orden.
+  const AJUSTES = { ...CATALOGO, settings: { ...CATALOGO.settings, cotizacion: { vendedor: 'Felix', condicionPago: '100% contra entrega', itbisPorciento: 18, itbisIncluido: true } } };
+  const ORDEN = {
+    id: 'ord_1', customerName: 'Juan Pérez', phone: '8095551111',
+    products: [{ productId: 'p1', variantId: null, name: 'Teclado', quantity: 2, unitPrice: 1200, subtotal: 2400 }],
+    subtotal: 2400, shipping: 250, discount: 400, total: 2250,
+    status: 'paid', paymentStatus: 'paid', pago: { metodo: 'Transferencia', referencia: '88451' },
+    delivery: { modo: 'domicilio', direccion: 'Calle 1' }, createdAt: '2026-11-20T00:00:00.000Z',
+  };
+  const COT = {
+    id: 'cot_1', numero: 1, sufijo: 'A', fecha: '2026-11-20', cliente: 'Mini Sweet World',
+    clienteDireccion: 'Santo Domingo', clienteTelefono: '8095550144', vendedor: 'Felix',
+    condicionPago: '50% de avance', itbisPorciento: 18, itbisIncluido: true, moneda: '', nota: 'Nota',
+    estado: 'aceptada', total: 7000,
+    lineas: [{ descripcion: 'Teclado', detalle: '', cantidad: 2, precio: 1200, itbis: true }, { descripcion: 'Servicio', detalle: '', cantidad: 1, precio: 4600, itbis: false }],
+  };
+  const pedir = (body, opciones) => ({ ...peticionDeCotizacion('POST', body, opciones), query: { recurso: 'facturas' } });
+
+  it('factura una orden conservando descuento, envío y lo que ya se cobró', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [ORDEN] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(pedir({ accion: 'desde-orden', id: 'ord_1' }), r);
+    expect(r.codigo).toBe(201);
+    const f = datos.synaptic_facturas[0];
+    expect(f.numero).toBe(1);
+    expect(f.cliente).toBe('Juan Pérez');
+    expect(f.descuento).toBe(400);
+    expect(f.envio).toBe(250);
+    // El total de la factura es el de la orden: 2400 − 400 + 250.
+    expect(f.total).toBe(2250);
+    // Ya estaba cobrada, así que sale PAGADA con su método y referencia.
+    expect(f.estadoPago).toBe('pagada');
+    expect(f.metodoPago).toBe('Transferencia');
+    expect(f.referenciaPago).toBe('88451');
+    expect(f.ordenId).toBe('ord_1');
+  });
+
+  it('una orden sin cobrar sale como pendiente', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [{ ...ORDEN, paymentStatus: 'pending', pago: null }] });
+    global.fetch = fetchFalso;
+    await cargarHandler()(pedir({ accion: 'desde-orden', id: 'ord_1' }), respuesta());
+    expect(datos.synaptic_facturas[0].estadoPago).toBe('pendiente');
+  });
+
+  it('NO factura la misma orden dos veces', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [ORDEN] });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    await handler(pedir({ accion: 'desde-orden', id: 'ord_1' }), respuesta());
+    const segunda = respuesta();
+    await handler(pedir({ accion: 'desde-orden', id: 'ord_1' }), segunda);
+    expect(segunda.codigo).toBe(409);
+    expect(datos.synaptic_facturas).toHaveLength(1);
+    expect(datos.synaptic_orders[0].facturaId).toBe(datos.synaptic_facturas[0].id);
+  });
+
+  it('factura una cotización respetando qué renglón llevaba ITBIS', async () => {
+    // La cotización sí guarda renglón a renglón lo exento: el papel que firmó el cliente tiene
+    // que ser el mismo que el que se le cobra.
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(pedir({ accion: 'desde-cotizacion', id: 'cot_1' }), r);
+    expect(r.codigo).toBe(201);
+    const f = datos.synaptic_facturas[0];
+    expect(f.lineas.map((l) => l.itbis)).toEqual([true, false]);
+    // Mismo total que la cotización: 2400 + 4600.
+    expect(f.total).toBe(7000);
+    expect(f.cotizacionId).toBe('cot_1');
+    expect(datos.synaptic_cotizaciones[0].facturaId).toBe(f.id);
+  });
+
+  it('NO factura la misma cotización dos veces', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    await handler(pedir({ accion: 'desde-cotizacion', id: 'cot_1' }), respuesta());
+    const segunda = respuesta();
+    await handler(pedir({ accion: 'desde-cotizacion', id: 'cot_1' }), segunda);
+    expect(segunda.codigo).toBe(409);
+    expect(datos.synaptic_facturas).toHaveLength(1);
+  });
+
+  it('el número corre del mayor, no de cuántas hay', async () => {
+    // Borrar la FAC-0007 no puede hacer que la siguiente vuelva a llamarse FAC-0007.
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [ORDEN], synaptic_facturas: [{ id: 'f_viejo', numero: 7 }] });
+    global.fetch = fetchFalso;
+    await cargarHandler()(pedir({ accion: 'desde-orden', id: 'ord_1' }), respuesta());
+    expect(datos.synaptic_facturas[0].numero).toBe(8);
+  });
+
+  it('editar la cotización después no borra el enlace a su factura', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_cotizaciones: [COT] });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    await handler(pedir({ accion: 'desde-cotizacion', id: 'cot_1' }), respuesta());
+    await handler(peticionDeCotizacion('PUT', { id: 'cot_1', cliente: 'Otro', lineas: [{ descripcion: 'X', cantidad: 1, precio: 10 }] }), respuesta());
+    expect(datos.synaptic_cotizaciones[0].facturaId).toBeTruthy();
+  });
+
+  it('un origen que ya no está da 404', async () => {
+    const { fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(pedir({ accion: 'desde-orden', id: 'ord_fantasma' }), r);
+    expect(r.codigo).toBe(404);
+  });
+
+  it('sin token no se factura nada', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [ORDEN] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(pedir({ accion: 'desde-orden', id: 'ord_1' }, { conToken: false }), r);
+    expect(r.codigo).toBe(401);
+    expect(datos.synaptic_facturas).toBeUndefined();
+  });
+
+  it('un POST público con source=whatsapp_checkout no entra por facturas', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: AJUSTES, synaptic_orders: [ORDEN] });
+    global.fetch = fetchFalso;
+    const r = respuesta();
+    await cargarHandler()(pedir({ source: 'whatsapp_checkout', accion: 'desde-orden', id: 'ord_1' }, { conToken: false }), r);
+    expect(r.codigo).toBe(401);
+    expect(datos.synaptic_facturas).toBeUndefined();
+  });
+});

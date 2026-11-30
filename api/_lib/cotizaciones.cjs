@@ -159,8 +159,9 @@ function actualizarCotizacion(actual, body, existentes) {
     ...campos,
     id: actual.id,
     numero: actual.numero,
-    // El enlace a la orden que salio de esta cotizacion sobrevive a cualquier edicion.
+    // Los enlaces a lo que salio de esta cotizacion sobreviven a cualquier edicion.
     ...(actual.ordenId ? { ordenId: actual.ordenId } : {}),
+    ...(actual.facturaId ? { facturaId: actual.facturaId } : {}),
     sufijo: cambioDeDia || !actual.sufijo ? sufijoDelDia(existentes, campos.fecha, actual.id) : actual.sufijo,
     createdAt: actual.createdAt,
     updatedAt: new Date().toISOString(),

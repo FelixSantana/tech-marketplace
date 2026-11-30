@@ -332,6 +332,9 @@
 /* Los mismos colores que los estados de una orden y por las mismas razones: ambar mientras se
    espera, verde cuando sale bien, rojo cuando no. Un borrador no lleva color porque todavia no
    ha pasado nada con el. */
+/* Estados de una factura: ámbar mientras se debe, verde cuando se cobró. */
+.status-fac-pendiente{--estado:#c99735}
+.status-fac-pagada{--estado:#40c76a}
 .status-cot-borrador{--estado:var(--border)}
 .status-cot-enviada{--estado:#c99735}
 .status-cot-aceptada{--estado:#40c76a}
