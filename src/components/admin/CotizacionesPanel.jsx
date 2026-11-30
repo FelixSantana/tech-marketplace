@@ -1,103 +1,19 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { IconoDocumento, IconoDescargar, IconoVisto, IconoRefrescar, IconoCaja } from '../Iconos';
 import {
-  ESTADOS, estadoVisible, nuevaLinea, cuentasDeCotizacion, cuentasDeLinea,
+  ESTADOS, estadoVisible, cuentasDeCotizacion,
   numeroDeCotizacion, cotizacionNueva, hoyISO,
-  MAX_LINEAS, MAX_NOTA, MAX_ITBIS, MONEDAS,
+  MAX_NOTA, MAX_ITBIS, MONEDAS,
 } from '../../lib/cotizacion';
 import { pdfDeCotizacion, descargarArchivo, abrirEnPestana } from '../../lib/cotizacionPdf';
+import RenglonesDocumento from './RenglonesDocumento';
 import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=cotizaciones';
 const money = (n, moneda = 'RD$') => `${moneda} ${Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fechaCorta = (iso) => { const [a, m, d] = String(iso || '').split('-'); return a ? `${d}/${m}/${a}` : ''; };
 
-// Los renglones del papel. A diferencia de los de una orden, la descripcion SE ESCRIBE: media
-// cotizacion de un revendedor son cosas que no estan publicadas —un servicio, un plan mensual,
-// un equipo que todavia hay que ir a comprar—. El desplegable del catalogo es un atajo para
-// rellenar un renglon, no la unica forma de tener uno.
-function Renglones({ lineas, catalogo, moneda, tasaItbis, itbisIncluido, onChange, showToast }) {
-  const uid = useId();
-  const agregar = (linea) => {
-    if (lineas.length >= MAX_LINEAS) return showToast(`Una cotización admite hasta ${MAX_LINEAS} renglones.`);
-    onChange([...lineas, linea]);
-  };
-  const delCatalogo = (valor) => {
-    if (!valor) return;
-    const [id, varianteId] = String(valor).split('::');
-    const p = catalogo.find((item) => item.id === id);
-    if (!p) return;
-    const variante = varianteId ? (p.variants || []).find((v) => v.id === varianteId) : null;
-    if (varianteId && !variante) return;
-    agregar({
-      descripcion: variante ? `${p.name} · ${variante.label}` : p.name,
-      detalle: p.warranty ? `Garantía: ${p.warranty}` : '',
-      cantidad: 1,
-      itbis: tasaItbis > 0,
-      // El precio se COPIA. Si mañana sube, esta cotizacion sigue diciendo lo que se prometio.
-      precio: Number(variante ? variante.price : p.price) || 0,
-      productId: p.id,
-      ...(variante ? { variantId: variante.id } : {}),
-    });
-  };
-  const cambiar = (indice, campo, valor) => onChange(lineas.map((l, i) => {
-    if (i !== indice) return l;
-    if (campo === 'descripcion') return { ...l, descripcion: valor };
-    if (campo === 'detalle') return { ...l, detalle: valor };
-    if (campo === 'itbis') return { ...l, itbis: valor };
-    if (campo === 'cantidad') return { ...l, cantidad: Math.max(1, Math.floor(Number(valor) || 1)) };
-    return { ...l, precio: Math.max(0, Number(valor) || 0) };
-  }));
-
-  return (
-    <div>
-      <div className="order-product-picker cotizacion-picker">
-        <label htmlFor={`${uid}-cat`}>Traer del catálogo
-          <select id={`${uid}-cat`} defaultValue="" onChange={(e) => { delCatalogo(e.target.value); e.target.value = ''; }}>
-            <option value="">Seleccionar producto…</option>
-            {catalogo.flatMap((p) => (Array.isArray(p.variants) && p.variants.length
-              ? p.variants.map((v) => <option key={`${p.id}::${v.id}`} value={`${p.id}::${v.id}`}>{p.name} · {v.label} — {money(v.price, moneda)}</option>)
-              : [<option key={p.id} value={`${p.id}::`}>{p.name} — {money(p.price, moneda)}</option>]))}
-          </select>
-        </label>
-        <button type="button" className="btn-secondary" onClick={() => agregar(nuevaLinea({ itbis: tasaItbis > 0 }))}>+ Renglón en blanco</button>
-      </div>
-      {lineas.length === 0
-        ? <div className="empty-state" style={{ padding: 20 }}><p>Esta cotización no tiene renglones todavía.</p></div>
-        : <div className="order-product-lines">{lineas.map((linea, i) => (
-          <div className="order-product-line" key={`linea-${i}`}>
-            <label htmlFor={`${uid}-${i}-desc`}>Descripción
-              <input id={`${uid}-${i}-desc`} value={linea.descripcion} placeholder="Laptop, servicio, plan mensual…" onChange={(e) => cambiar(i, 'descripcion', e.target.value)} />
-            </label>
-            <label htmlFor={`${uid}-${i}-cant`}>Cantidad
-              <input id={`${uid}-${i}-cant`} type="number" min="1" value={linea.cantidad} onChange={(e) => cambiar(i, 'cantidad', e.target.value)} />
-            </label>
-            <label htmlFor={`${uid}-${i}-precio`}>Precio
-              <input id={`${uid}-${i}-precio`} type="number" min="0" step="0.01" value={linea.precio} onChange={(e) => cambiar(i, 'precio', e.target.value)} />
-            </label>
-            <label htmlFor={`${uid}-${i}-total`}>Total
-              <input id={`${uid}-${i}-total`} value={money(cuentasDeLinea(linea, tasaItbis, itbisIncluido).valor, moneda)} readOnly />
-            </label>
-            <button type="button" className="icon-btn danger-icon" title="Quitar renglón" aria-label={`Quitar el renglón ${i + 1}`} onClick={() => onChange(lineas.filter((_, j) => j !== i))}>✕</button>
-            {/* La linea pequeña que va debajo del concepto en el papel: "Plazo: 1 año",
-                "Garantía 6 meses". Es la condicion que convierte un precio suelto en algo que
-                el cliente entiende, y por eso tiene sitio propio y no se mete en el nombre. */}
-            <label className="linea-detalle" htmlFor={`${uid}-${i}-detalle`}>Detalle (sale en letra pequeña debajo)
-              <input id={`${uid}-${i}-detalle`} value={linea.detalle || ''} placeholder="Plazo: 1 año (12 meses), garantía, qué incluye…" onChange={(e) => cambiar(i, 'detalle', e.target.value)} />
-            </label>
-            {tasaItbis > 0 && (
-              <label className="linea-itbis" htmlFor={`${uid}-${i}-itbis`}>
-                <input id={`${uid}-${i}-itbis`} type="checkbox" checked={Boolean(linea.itbis)} onChange={(e) => cambiar(i, 'itbis', e.target.checked)} />
-                <span>Cobra ITBIS</span>
-              </label>
-            )}
-          </div>
-        ))}</div>}
-    </div>
-  );
-}
-
-export default function CotizacionesPanel({ adminToken, products: catalogo, settings, showToast, onOrdenCreada }) {
+export default function CotizacionesPanel({ adminToken, products: catalogo, settings, showToast, onOrdenCreada, onFacturaEmitida }) {
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
@@ -174,7 +90,7 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
     const pestana = window.open('', '_blank');
     setOcupado(true);
     try {
-      const { abierta } = await abrirEnPestana(pestana, cotizacion, settings);
+      const { abierta } = await abrirEnPestana(pestana, () => pdfDeCotizacion(cotizacion, settings));
       if (!abierta) showToast('Tu navegador bloqueó la pestaña, así que la descargué.');
     } catch (e) {
       console.error('pdf de cotizacion', e);
@@ -215,6 +131,21 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
       showToast('Orden creada desde la cotización');
       await cargar();
       onOrdenCreada?.();
+    } catch (e) { showToast(e.message); } finally { setOcupado(false); }
+  };
+
+  // Facturar. Igual que convertir en orden: lo hace el servidor en una sola llamada, para que
+  // un fallo a medias no deje dos facturas por la misma venta.
+  const facturar = async (c) => {
+    if (!confirm(`Se emitirá una factura a nombre de ${c.cliente} por ${money(c.total, c.moneda || monedaTienda)}.\n\n¿Continuar?`)) return;
+    setOcupado(true);
+    try {
+      const r = await fetch('/api/orders?recurso=facturas', { method: 'POST', headers, body: JSON.stringify({ accion: 'desde-cotizacion', id: c.id }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(mensajeDeFallo(r, data, 'No se pudo emitir la factura.'));
+      showToast('Factura emitida');
+      await cargar();
+      onFacturaEmitida?.();
     } catch (e) { showToast(e.message); } finally { setOcupado(false); }
   };
 
@@ -273,7 +204,7 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
           <label htmlFor={`${uid}-nota`}>Condiciones<textarea id={`${uid}-nota`} rows={3} maxLength={MAX_NOTA} value={form.nota} placeholder="Lo que va impreso debajo del total: formas de pago, plazos, qué incluye." onChange={(e) => setForm({ ...form, nota: e.target.value })} /></label>
         </div>
         <h3 className="subsection-title">Renglones</h3>
-        <Renglones lineas={form.lineas} catalogo={catalogo} moneda={monedaForm} tasaItbis={cuentas.tasa} itbisIncluido={cuentas.incluido} showToast={showToast} onChange={(lineas) => setForm({ ...form, lineas })} />
+        <RenglonesDocumento lineas={form.lineas} catalogo={catalogo} moneda={monedaForm} tasaItbis={cuentas.tasa} itbisIncluido={cuentas.incluido} showToast={showToast} onChange={(lineas) => setForm({ ...form, lineas })} />
         <div className="cotizacion-cuentas">
           <div><span>Subtotal</span><strong className="mono">{money(cuentas.subtotal, monedaForm)}</strong></div>
           {cuentas.tasa > 0 && <div><span>ITBIS {cuentas.tasa}%{cuentas.incluido ? ' (incluido en los precios)' : ''}</span><strong className="mono">{money(cuentas.itbis, monedaForm)}</strong></div>}
@@ -353,6 +284,8 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
                         crear una orden de algo que el cliente no ha aprobado. */}
                     {c.estado === 'aceptada' && !c.ordenId && <button className="btn-secondary" disabled={ocupado} title="Crear una orden con estos renglones" onClick={() => convertir(c)}><IconoCaja size={14} /> A orden</button>}
                     {c.ordenId && <span className="cot-convertida" title={`Orden ${c.ordenId.slice(-8)}`}>Ya es orden</span>}
+                    {c.estado === 'aceptada' && !c.facturaId && <button className="btn-secondary" disabled={ocupado} title="Emitir la factura de esta cotización" onClick={() => facturar(c)}><IconoDocumento size={14} /> Facturar</button>}
+                    {c.facturaId && <span className="cot-convertida" title="Ya tiene factura">Facturada</span>}
                     <button className="btn-secondary" disabled={ocupado} title="Descargar el PDF" onClick={() => descargar(c)}><IconoDescargar size={14} /> Descargar</button>
                     <button className="btn-secondary" onClick={() => editar(c)}>Editar</button>
                     <button className="icon-btn danger-icon" title="Eliminar" aria-label={`Eliminar la cotización ${numeroDeCotizacion(c)}`} onClick={() => eliminar(c)}>
