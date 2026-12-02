@@ -450,3 +450,80 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 .card-encargo{margin-top:4px;font-size:11.5px;color:var(--text-muted);display:flex;align-items:center;gap:5px}
 .card-encargo::before{content:"";width:5px;height:5px;border-radius:50%;background:#2d8f6f;flex:0 0 auto}
 .detail-stock.encargo{background:color-mix(in srgb,#2d8f6f 12%,var(--bg-elev));color:var(--text);border-color:color-mix(in srgb,#2d8f6f 38%,var(--border))}
+
+/* ===== El panel de administración en un teléfono =====
+   Medido en un iPhone 13 (390px de ancho) antes de tocar nada:
+   · la fila de pestañas ocupaba 459px dentro de 318px, así que el panel ENTERO se desplazaba de
+     lado y las dos últimas pestañas —Métricas y Ajustes— quedaban fuera de la pantalla, sin
+     manera de llegar a ellas;
+   · las tablas medían entre 815px y 1023px en esos mismos 318px: para leer una fila había que
+     arrastrar de lado y de vuelta;
+   · los botones de cada fila medían 34px de alto y la ✕ de la búsqueda 22px.
+   Nada de esto se ve en un ordenador, que es donde se programó. */
+@media(max-width:760px){
+  /* 26px de margen a cada lado se comen 52px de los 390 que hay. El !important es para ganarle
+     al de admin-overrides.css, que lo puso sin pensar en pantallas estrechas. */
+  .admin-panel{padding:16px 13px 20px!important}
+
+  /* Las pestañas bajan de línea en vez de salirse: todas se ven, no hay que adivinar que hay
+     más a la derecha ni arrastrar para encontrarlas.
+     Cuatro por fila. Con tres caben igual, pero la fila de pestañas pasa de 100px a 148px y en
+     un teléfono eso es media pantalla gastada antes de ver nada. */
+  .tabs{flex-wrap:wrap}
+  .tab{flex:1 1 22%;min-width:0;padding:8px 6px;font-size:12px}
+
+  /* Las tablas dejan de ser tablas y pasan a ser fichas, una por fila.
+     Las tres —órdenes, cotizaciones y facturas— tienen las MISMAS siete columnas en el mismo
+     orden, así que una sola regla las coloca a todas: arriba el número y el estado, debajo el
+     cliente, lo que lleva, el dinero con su fecha, y los botones al pie.
+     Sin cabecera: en una ficha, un nombre en negrita, una cifra en mono y una fecha se leen
+     solos; poner "CLIENTE:" delante de cada uno roba el ancho que hace falta para el dato. */
+  .orders-table-wrap{overflow:visible;border:0;background:transparent;border-radius:0}
+  .orders-table{display:block;font-size:13px}
+  .orders-table thead{display:none}
+  .orders-table tbody{display:grid;gap:10px}
+  .orders-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;
+    align-items:center;padding:13px 14px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+  .orders-table tbody td{display:block;padding:0;border:0;max-width:none}
+  .orders-table tbody td:empty{display:none}
+  .orders-table tbody td:nth-child(1){grid-area:1/1}
+  .orders-table tbody td:nth-child(5){grid-area:1/2;justify-self:end}
+  .orders-table tbody td:nth-child(2){grid-area:2/1/auto/-1;margin-top:2px}
+  .orders-table tbody td:nth-child(3){grid-area:3/1/auto/-1}
+  .orders-table tbody td:nth-child(4){grid-area:4/1;margin-top:4px}
+  /* La fecha, arriba del todo de su casilla: si se centra, queda flotando a media ficha frente
+     a un total que arrastra envío, descuento y forma de pago debajo. */
+  .orders-table tbody td:nth-child(6){grid-area:4/2;justify-self:end;align-self:start;margin-top:9px}
+  .orders-table tbody td:nth-child(7){grid-area:5/1/auto/-1}
+  .orders-table tbody td:nth-child(2) strong{font-size:14px}
+  .orders-table tbody td:nth-child(4) strong{font-size:16px}
+  .orders-table tbody .order-products-cell{font-size:12px;line-height:1.45}
+
+  /* Los botones al pie de la ficha, repartidos y con alto de dedo. Sin el nowrap heredado: aquí
+     tienen que poder bajar de línea. */
+  .order-actions{display:flex;flex-wrap:wrap;gap:7px;white-space:normal;text-align:left;
+    margin-top:10px;padding-top:11px;border-top:1px solid var(--border)}
+  .order-actions .btn-secondary{flex:1 1 auto;height:40px;padding:0 12px}
+  .order-actions .icon-btn{width:40px;height:40px;flex:0 0 auto}
+  .cot-convertida{height:40px;margin-right:0}
+  .status-select{min-height:38px}
+
+  /* 22×22 no se acierta con el pulgar. Lo mismo el lápiz y la papelera de cada producto, que
+     medían 30×30 y están pegados el uno al otro: fallar ahí significa borrar en vez de editar. */
+  .search-clear{min-width:40px;min-height:40px}
+  .prod-row .actions{gap:8px}
+  .prod-row .actions button{width:40px;height:40px}
+}
+
+/* Por debajo de 360px —el iPhone SE viejo y los Android pequeños— "Cotizaciones" ya no cabe en
+   una cuarta parte de la fila y se corta. Ahí bajan a tres por fila. */
+@media(max-width:359px){
+  .tab{flex:1 1 28%}
+}
+
+/* El icono iba pegado al texto: "[doc]Facturar". El espacio que hay en el JSX se pierde porque
+   dentro de un flex los nodos de texto sueltos se quedan sin su espacio al principio.
+   El relleno baja de 13 a 10 para pagarlo: con el hueco y el relleno viejo, la fila de una
+   cotización con seis botones pasaba de 86px a 115px de alto en el escritorio, porque el nombre
+   del cliente se quedaba sin sitio y caía a tres líneas. */
+.order-actions .btn-secondary{gap:6px;padding:0 10px}
