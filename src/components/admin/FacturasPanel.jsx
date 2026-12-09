@@ -24,6 +24,7 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState('all');
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(null);
   // El abono que se está escribiendo, aparte del formulario: hasta que se pulsa "Agregar" no es
@@ -47,7 +48,11 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
   // eslint-disable-next-line react/set-state-in-effect
   useEffect(() => { cargar(); }, [cargar]);
 
+  // El filtro va por el estado REAL de cobro, el de los abonos, no por la casilla guardada: la
+  // pregunta que se hace delante de esta pantalla es "¿a quién hay que cobrarle?", y una factura
+  // con la mitad entregada tiene que salir cuando se busca justo eso.
   const visibles = lista.filter((f) => {
+    if (filtro !== 'all' && cobroDeFactura(f).estado !== filtro) return false;
     const q = busqueda.trim().toLowerCase();
     if (!q) return true;
     return `${numeroDeFactura(f)} ${f.cliente || ''} ${(f.lineas || []).map((l) => l.descripcion).join(' ')}`.toLowerCase().includes(q);
@@ -264,6 +269,12 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar facturas" placeholder="Buscar por número, cliente o renglón…" />
           <button type="button" className="search-clear" aria-label="Limpiar búsqueda" onClick={() => setBusqueda('')} style={{ visibility: busqueda ? 'visible' : 'hidden' }}>✕</button>
         </div>
+        <select className="order-filter" aria-label="Filtrar por estado de cobro" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+          <option value="all">Todas</option>
+          <option value="pendiente">Pendientes</option>
+          <option value="parcial">Abonadas</option>
+          <option value="pagada">Pagadas</option>
+        </select>
         <button className="btn-secondary refresh-btn" onClick={() => { setCargando(true); cargar(); }}><IconoRefrescar size={14} /> Actualizar</button>
       </div>
 
@@ -274,8 +285,10 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
       ) : visibles.length === 0 ? (
         <div className="empty-state orders-empty">
           <div className="glyph"><IconoDocumento size={34} /></div>
-          <h3>{busqueda ? 'No encontramos resultados' : 'Todavía no has facturado nada'}</h3>
-          <p>{busqueda ? 'Prueba con otro término.' : 'Desde una orden o una cotización aceptada, pulsa «Facturar».'}</p>
+          {/* Con un filtro puesto, "todavía no has facturado nada" sería mentira: lo que no hay
+              es ninguna factura EN ESE ESTADO, que además suele ser una buena noticia. */}
+          <h3>{busqueda || filtro !== 'all' ? 'No encontramos resultados' : 'Todavía no has facturado nada'}</h3>
+          <p>{busqueda ? 'Prueba con otro término.' : filtro !== 'all' ? 'No hay ninguna factura en ese estado.' : 'Desde una orden o una cotización aceptada, pulsa «Facturar».'}</p>
         </div>
       ) : (
         <div className="orders-table-wrap">
