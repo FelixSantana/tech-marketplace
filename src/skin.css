@@ -527,3 +527,32 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
    cotización con seis botones pasaba de 86px a 115px de alto en el escritorio, porque el nombre
    del cliente se quedaba sin sitio y caía a tres líneas. */
 .order-actions .btn-secondary{gap:6px;padding:0 10px}
+
+/* ===== Importar un producto desde el suplidor =====
+   Va arriba del formulario de "Agregar" y se parece a una tarjeta aparte a propósito: lo que
+   hay dentro viene de fuera de la tienda y conviene que se vea de un vistazo dónde termina. */
+.importar-caja{border:1px solid var(--border);border-radius:14px;background:linear-gradient(135deg,var(--surface),var(--surface-2));padding:15px 16px;margin-bottom:18px}
+.importar-cabeza h3{margin:0;font-size:15px}
+.importar-cabeza p{margin:4px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45}
+.importar-fila{display:flex;gap:9px;margin-top:12px}
+.importar-fila .field{flex:1;min-width:0;margin-bottom:0}
+/* El width:auto es necesario: la regla general de styles.css da width:100% a .btn-primary para
+   los formularios, y con flex-basis auto eso se traduce en un botón que se come la fila entera
+   y deja el campo de la dirección en un sliver de diez pixeles. */
+.importar-fila .btn-primary{flex:0 0 auto;width:auto;margin-top:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+
+.importar-resumen{margin-top:13px;padding-top:12px;border-top:1px solid var(--border)}
+.importar-cifras{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;font-size:12.5px}
+.importar-cifras span{color:var(--text-muted);font-weight:600}
+/* El precio de venta resaltado y el costo en tono normal: el que hay que mirar antes de
+   guardar es el que va a ver el cliente. */
+.importar-venta{color:var(--accent-2)}
+.importar-nota{margin:8px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45}
+.importar-avisos{margin:9px 0 0;padding-left:18px;font-size:11.5px;line-height:1.5;color:#b26a00}
+:root[data-theme="dark"] .importar-avisos{color:#e0a44a}
+
+@media(max-width:760px){
+  .importar-fila{flex-direction:column}
+  .importar-fila .field{width:100%}
+  .importar-fila .btn-primary{width:100%;justify-content:center;min-height:44px}
+}

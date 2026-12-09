@@ -12,8 +12,9 @@ import { cuponesDeAjustes } from '../../lib/cupones';
 import { ajustesDeEnvio } from '../../lib/envio';
 import { diasQueLeQuedan } from '../../lib/token';
 import { datosDeNegocio, limpiarNegocio, sellosDeAjustes, limpiarSellos } from '../../lib/negocio';
+import { ajustesDeImportacion, limpiarAjustesDeImportacion, MAX_MARGEN, MAX_REDONDEO, ejemploDeMargen } from '../../lib/importacion';
 import { ajustesDeCotizacion, limpiarAjustesDeCotizacion, MAX_NOTA, MAX_ITBIS, ITBIS_RD } from '../../lib/cotizacion';
-import { IconoEngranaje, IconoLocal, IconoCamion, IconoCupon, IconoSobre, IconoBombilla, IconoLlave, IconoEscudo, IconoDocumento } from '../Iconos';
+import { IconoEngranaje, IconoLocal, IconoCamion, IconoCupon, IconoSobre, IconoBombilla, IconoLlave, IconoEscudo, IconoDocumento, IconoDescargar } from '../Iconos';
 
 export default function SettingsForm({ settings, onSaveSettings, authRequest, adminToken, setAdminToken, refreshCatalog, onLogout, showToast }) {
   const [storeName, setStoreName] = useState(settings.storeName);
@@ -28,6 +29,7 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
   // tocan una vez al año, y no justifican una tabla con botones de agregar y quitar.
   const [negocio, setNegocio] = useState(() => { const n = datosDeNegocio(settings); return { ...n, pagos: n.pagos.join(', ') }; });
   const [cotizacion, setCotizacion] = useState(() => ajustesDeCotizacion(settings));
+  const [importacion, setImportacion] = useState(() => ajustesDeImportacion(settings));
   const [pendingLogo, setPendingLogo] = useState(undefined);
   // Las imagenes derivadas del logo viajan aparte del logo, con la misma convencion: `undefined`
   // es "no se toco en esta sesion", `null` es "quitalas".
@@ -101,7 +103,7 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
     if (new Set(codigos).size !== codigos.length) return showToast('Hay dos cupones con el mismo código');
     if (cupones.some((c) => !(Number(c.valor) > 0))) return showToast('Cada cupón necesita un valor mayor que cero');
     const cuponesLimpios = cupones.map((c) => ({ id: c.id, codigo: String(c.codigo).toUpperCase().trim(), tipo: c.tipo === 'monto' ? 'monto' : 'porcentaje', valor: Math.max(0, Number(c.valor) || 0), vence: c.vence || '', minimo: Math.max(0, Number(c.minimo) || 0), activo: c.activo !== false }));
-    const ok = await onSaveSettings({ negocio: limpiarNegocio(negocio), cotizacion: limpiarAjustesDeCotizacion(cotizacion), sellos: limpiarSellos(sellos), cupones: cuponesLimpios, storeName: storeName.trim(), tagline: tagline.trim(), whatsapp: whatsapp.trim(), currency: currency.trim() || 'RD$', envio: envioLimpio, colorMarca: normalizarColor(colorMarca), ...(pendingLogo !== undefined ? { logo: pendingLogo || '' } : {}), ...(pendingMarca !== undefined ? { marca: pendingMarca || {} } : {}) });
+    const ok = await onSaveSettings({ negocio: limpiarNegocio(negocio), cotizacion: limpiarAjustesDeCotizacion(cotizacion), importacion: limpiarAjustesDeImportacion(importacion), sellos: limpiarSellos(sellos), cupones: cuponesLimpios, storeName: storeName.trim(), tagline: tagline.trim(), whatsapp: whatsapp.trim(), currency: currency.trim() || 'RD$', envio: envioLimpio, colorMarca: normalizarColor(colorMarca), ...(pendingLogo !== undefined ? { logo: pendingLogo || '' } : {}), ...(pendingMarca !== undefined ? { marca: pendingMarca || {} } : {}) });
     if (ok) { showToast('Ajustes guardados'); setPendingLogo(undefined); setPendingMarca(undefined); }
     else showToast('No se pudieron guardar los ajustes. Verifica tu sesión.');
   };
@@ -176,6 +178,13 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
       <div className="field"><label htmlFor={`${uid}-cobertura`}>Cobertura de entrega</label><input id={`${uid}-cobertura`} type="text" placeholder="Entrega en todo el país" value={negocio.cobertura} onChange={(e) => setNegocio({ ...negocio, cobertura: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-correo`}>Correo de contacto</label><input id={`${uid}-correo`} type="email" placeholder="ventas@tutienda.com" value={negocio.correo} onChange={(e) => setNegocio({ ...negocio, correo: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-pagos`}>Formas de pago</label><input id={`${uid}-pagos`} type="text" placeholder="Efectivo, Transferencia, Depósito bancario" value={negocio.pagos} onChange={(e) => setNegocio({ ...negocio, pagos: e.target.value })} /><div className="hint">Sepáralas con comas. Se listan en el pie.</div></div>
+
+      <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoDescargar /></span><div><h3>Importar del suplidor</h3><p>Lo que se le suma al costo cuando traes un producto pegando su dirección.</p></div></div>
+      {/* El costo del suplidor YA LLEVA ITBIS, igual que los precios de este catálogo, así que
+          aquí no hay ninguna cuenta de impuestos: margen sobre un precio con impuesto da un
+          precio con impuesto. El desglose lo hace la cotización o la factura, después. */}
+      <div className="field"><label htmlFor={`${uid}-imp-margen`}>Margen (%)</label><input id={`${uid}-imp-margen`} type="number" min="0" max={MAX_MARGEN} value={importacion.margen} onChange={(e) => setImportacion({ ...importacion, margen: Math.min(MAX_MARGEN, Math.max(0, Number(e.target.value) || 0)) })} /><div className="hint">Se aplica sobre el costo del suplidor, que ya viene con ITBIS dentro. {ejemploDeMargen(importacion, currency || 'RD$')}</div></div>
+      <div className="field"><label htmlFor={`${uid}-imp-redondeo`}>Redondear a múltiplos de</label><input id={`${uid}-imp-redondeo`} type="number" min="0" max={MAX_REDONDEO} value={importacion.redondeo} onChange={(e) => setImportacion({ ...importacion, redondeo: Math.min(MAX_REDONDEO, Math.max(0, Number(e.target.value) || 0)) })} /><div className="hint">Siempre hacia arriba, para no vender por debajo del margen. En 0 se deja la cifra exacta.</div></div>
 
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoDocumento /></span><div><h3>Cotizaciones</h3><p>Lo que viene puesto por defecto en cada cotización nueva. Se puede cambiar una por una antes de descargar el PDF.</p></div></div>
       <div className="field"><label htmlFor={`${uid}-cot-razon`}>Razón social</label><input id={`${uid}-cot-razon`} type="text" placeholder="Synaptic Tech SRL" value={cotizacion.razonSocial} onChange={(e) => setCotizacion({ ...cotizacion, razonSocial: e.target.value })} /><div className="hint">El nombre legal que firma, si no es el mismo del rótulo. Sale en negrita en el membrete del PDF. Déjalo vacío si son el mismo.</div></div>
