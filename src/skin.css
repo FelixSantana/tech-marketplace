@@ -561,6 +561,26 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
    del cliente se quedaba sin sitio y caía a tres líneas. */
 .order-actions .btn-secondary{gap:6px;padding:0 10px}
 
+/* ===== Los abonos de una factura =====
+   La fila reusa .order-product-line —sus etiquetas, sus campos y su recuadro ya están hechos y
+   probados— y solo le cambia las columnas: aquí la primera es una fecha, que necesita sus
+   130px, y no un nombre de producto. El bloque va después de admin-overrides.css, así que gana
+   por orden; por eso hay que repetir aquí la regla del móvil, o esta se la llevaría por delante
+   en todos los anchos. */
+/* 140px en el monto: "RD$ 20,000.00" no cabía en 112 y se cortaba por la derecha. */
+.abono-fila{grid-template-columns:132px 140px minmax(110px,1fr) minmax(110px,1fr) 36px}
+/* La fila de agregar se distingue de las ya apuntadas: las de arriba son hechos, esta es un
+   formulario. */
+.abono-nuevo{background:var(--bg-elev);border-style:dashed;margin-top:8px}
+.abono-fila input[readonly]{border-color:transparent}
+@media(max-width:760px){
+  .abono-fila{grid-template-columns:1fr 1fr}
+  .abono-fila label:first-child{grid-column:auto}
+}
+/* El estado real al lado del desplegable, y lo que falta por cobrar bajo el total. */
+.estado-real{display:block;margin-top:4px;font-size:10.5px;font-weight:700;color:var(--accent-2)}
+.order-balance{color:var(--text-muted)}
+
 /* ===== Importar un producto desde el suplidor =====
    Va arriba del formulario de "Agregar" y se parece a una tarjeta aparte a propósito: lo que
    hay dentro viene de fuera de la tienda y conviene que se vea de un vistazo dónde termina. */

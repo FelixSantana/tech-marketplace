@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import {
   numeroDeFactura, limpiarFactura, cuentasDeFactura, totalDeFactura, estaPagada,
   formaDePago, facturaNueva, ESTADOS_PAGO, AVISO_SIN_NCF,
+  limpiarAbonos, cobroDeFactura, nombreDeCobro, MAX_ABONOS,
 } from './factura';
 
 const linea = (extra) => ({ descripcion: 'Teclado', cantidad: 1, precio: 1200, itbis: true, ...extra });
@@ -86,6 +87,83 @@ describe('una factura nueva', () => {
   });
 });
 
+// Una factura a medias: el cliente dio algo a cuenta y debe el resto. Lo que se guarda son los
+// abonos; "abonada" no se guarda en ningún sitio, se calcula.
+describe('los abonos', () => {
+  const deMil = (extra) => ({ itbisPorciento: 18, lineas: [linea({ precio: 1000 })], ...extra });
+
+  it('tira lo que no es un pago y pone fecha al que no la trae', () => {
+    const abonos = limpiarAbonos([
+      { monto: 500, fecha: '2026-12-01' },
+      { monto: 0, fecha: '2026-12-02' },
+      { monto: -40 },
+      { monto: 'tres mil' },
+      { monto: 250 },
+    ]);
+    expect(abonos.map((a) => a.monto)).toEqual([500, 250]);
+    expect(abonos[1].fecha).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // Cada uno con su id, para poder borrar el equivocado sin tocar los otros.
+    expect(new Set(abonos.map((a) => a.id)).size).toBe(2);
+  });
+
+  it('respeta el id que ya tenía: borrar uno no puede mover los demás', () => {
+    expect(limpiarAbonos([{ id: 'ab_1', monto: 10 }])[0].id).toBe('ab_1');
+  });
+
+  it('tiene tope', () => {
+    const muchos = Array.from({ length: MAX_ABONOS + 10 }, () => ({ monto: 1 }));
+    expect(limpiarAbonos(muchos)).toHaveLength(MAX_ABONOS);
+  });
+
+  it('cuenta lo entregado y lo que falta', () => {
+    const c = cobroDeFactura(deMil({ abonos: [{ monto: 400 }] }));
+    expect(c.total).toBe(1000);
+    expect(c.abonado).toBe(400);
+    expect(c.balance).toBe(600);
+    expect(c.estado).toBe('parcial');
+    expect(nombreDeCobro(c.estado)).toBe('Abonada');
+  });
+
+  it('sin abonos, una factura sigue siendo lo que diga su casilla', () => {
+    expect(cobroDeFactura(deMil()).estado).toBe('pendiente');
+    expect(cobroDeFactura(deMil({ estadoPago: 'pagada' })).estado).toBe('pagada');
+    // Las facturas de antes de los abonos no tienen ninguno y no pueden cambiar de significado.
+    expect(cobroDeFactura(deMil({ estadoPago: 'pagada' })).balance).toBe(0);
+    expect(cobroDeFactura(deMil({ estadoPago: 'pagada' })).abonado).toBe(1000);
+  });
+
+  it('cuando los abonos llegan al total, la factura queda pagada sola', () => {
+    const c = cobroDeFactura(deMil({ abonos: [{ monto: 600 }, { monto: 400 }] }));
+    expect(c.estado).toBe('pagada');
+    expect(c.balance).toBe(0);
+    expect(estaPagada(deMil({ abonos: [{ monto: 1000 }] }))).toBe(true);
+  });
+
+  it('abonar de más no devuelve un balance negativo', () => {
+    const c = cobroDeFactura(deMil({ abonos: [{ monto: 1500 }] }));
+    expect(c.balance).toBe(0);
+    expect(c.abonado).toBe(1500);
+  });
+
+  it('la casilla manda: marcada pagada, no queda balance aunque los abonos no lleguen', () => {
+    const c = cobroDeFactura(deMil({ estadoPago: 'pagada', abonos: [{ monto: 100 }] }));
+    expect(c.balance).toBe(0);
+    expect(c.estado).toBe('pagada');
+  });
+
+  it('cuenta en céntimos, no en comas flotantes', () => {
+    const c = cobroDeFactura({ itbisPorciento: 0, lineas: [linea({ precio: 100 })], abonos: [{ monto: 33.33 }, { monto: 33.33 }, { monto: 33.34 }] });
+    expect(c.abonado).toBe(100);
+    expect(c.balance).toBe(0);
+  });
+
+  it('los abonos sobreviven a limpiarFactura', () => {
+    const f = limpiarFactura({ lineas: [linea()], abonos: [{ monto: 300, metodo: 'Transferencia', referencia: 'OP-8812' }] });
+    expect(f.abonos).toHaveLength(1);
+    expect(f.abonos[0]).toMatchObject({ monto: 300, metodo: 'Transferencia', referencia: 'OP-8812' });
+  });
+});
+
 describe('la versión del servidor dice lo mismo', () => {
   const require = createRequire(import.meta.url);
   const servidor = require('../../api/_lib/facturas.cjs');
@@ -120,6 +198,33 @@ describe('la versión del servidor dice lo mismo', () => {
     expect(guardada.numero).toBe(9);
     expect(guardada.ordenId).toBe('ord_1');
     expect(guardada.createdAt).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('coinciden en el cobro: lo abonado, el balance y el nombre', () => {
+    const casos = [
+      { itbisPorciento: 18, lineas: [linea({ precio: 1000 })], abonos: [{ monto: 400 }] },
+      { itbisPorciento: 18, lineas: [linea({ precio: 1000 })], abonos: [{ monto: 400 }, { monto: 600 }] },
+      { itbisPorciento: 0, lineas: [linea({ precio: 500 })], estadoPago: 'pagada', abonos: [{ monto: 100 }] },
+      { itbisPorciento: 18, envio: 350, lineas: [linea({ precio: 1000 })], abonos: [{ monto: 1350 }] },
+      { itbisPorciento: 18, lineas: [linea({ precio: 1000 })] },
+    ];
+    for (const c of casos) {
+      const aqui = cobroDeFactura(c);
+      const alla = servidor.cobroDeFactura(c);
+      expect(alla.abonado).toBe(aqui.abonado);
+      expect(alla.balance).toBe(aqui.balance);
+      expect(alla.estado).toBe(aqui.estado);
+    }
+  });
+
+  it('el servidor limpia los abonos igual que el navegador', () => {
+    const crudos = [{ monto: 500, fecha: '2026-12-01', metodo: 'Efectivo' }, { monto: 0 }, { monto: 250, id: 'ab_x' }];
+    const aqui = limpiarAbonos(crudos);
+    const alla = servidor.limpiarAbonos(crudos);
+    expect(alla.map((a) => [a.monto, a.fecha, a.metodo, a.referencia]))
+      .toEqual(aqui.map((a) => [a.monto, a.fecha, a.metodo, a.referencia]));
+    expect(alla[1].id).toBe('ab_x');
+    expect(servidor.MAX_ABONOS).toBe(MAX_ABONOS);
   });
 
   it('el correlativo corre del mayor que exista', () => {

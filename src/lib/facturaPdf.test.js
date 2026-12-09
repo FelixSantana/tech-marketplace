@@ -68,3 +68,42 @@ describe('el bloque del cliente', () => {
     expect(t.indexOf('(RNC 131234567)')).toBeLessThan(t.indexOf('(Calle Primera 10'));
   });
 });
+
+describe('los abonos en el papel', () => {
+  const conAbonos = (abonos, extra) => ({ ...FACTURA, abonos, ...extra });
+
+  it('no asoman cuando no hay ninguno', async () => {
+    const t = await textoDelPdf(FACTURA);
+    expect(t).not.toContain('(BALANCE)');
+    expect(t).not.toContain('(ABONO');
+  });
+
+  it('con tres o menos, cada uno con su fecha, y el balance debajo', async () => {
+    const t = await textoDelPdf(conAbonos([
+      { monto: 3000, fecha: '2026-12-01' },
+      { monto: 1500, fecha: '2026-12-05' },
+    ]));
+    expect(t).toContain('(ABONO 1/12/26)');
+    expect(t).toContain('(ABONO 5/12/26)');
+    expect(t).toContain('(BALANCE)');
+    // El total NO cambia: un abono no abarata la venta.
+    expect(t).toContain('(7,950.00)');
+    expect(t).toContain('(3,450.00)'); // lo que falta: 7,950 − 3,000 − 1,500
+    expect(t).toContain('(ABONADA)');
+  });
+
+  it('con cuatro o más se juntan en una línea', async () => {
+    const t = await textoDelPdf(conAbonos([
+      { monto: 1000, fecha: '2026-12-01' }, { monto: 1000, fecha: '2026-12-02' },
+      { monto: 1000, fecha: '2026-12-03' }, { monto: 1000, fecha: '2026-12-04' },
+    ]));
+    expect(t).toContain('(ABONADO \\(4 pagos\\))');
+    expect(t).not.toContain('(ABONO 1/12/26)');
+  });
+
+  it('cuando los abonos cubren el total, el papel dice pagada', async () => {
+    const t = await textoDelPdf(conAbonos([{ monto: 7950, fecha: '2026-12-01' }]));
+    expect(t).toContain('(PAGADA)');
+    expect(t).toContain('(0.00)');
+  });
+});

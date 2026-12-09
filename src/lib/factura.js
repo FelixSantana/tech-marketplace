@@ -21,8 +21,10 @@ export const PREFIJO = 'FAC';
 export const MAX_NOTA = 700;
 export const AVISO_SIN_NCF = 'Documento sin valor fiscal. No válido para crédito fiscal.';
 
-// Pagada o pendiente, nada más. Una factura a medias —con abonos y balance— es otra cosa y
-// todavía no hace falta: se decidió empezar por lo que cubre casi todos los casos.
+// Lo que se GUARDA son dos cosas: pendiente o pagada. El "a medias" no se guarda, se calcula a
+// partir de los abonos, y por eso no está en esta lista: dos sitios donde apuntar lo mismo se
+// contradicen el día que uno se actualiza y el otro no. La casilla de la factura sigue siendo
+// la del dueño —"esto está cobrado"— y los abonos son el dinero que entró de verdad.
 export const ESTADOS_PAGO = [
   { valor: 'pendiente', nombre: 'Pendiente' },
   { valor: 'pagada', nombre: 'Pagada' },
@@ -31,6 +33,13 @@ export const ESTADOS_PAGO = [
 const VALORES_PAGO = new Set(ESTADOS_PAGO.map((e) => e.valor));
 
 export const nombreDeEstadoPago = (v) => (ESTADOS_PAGO.find((e) => e.valor === v) || ESTADOS_PAGO[0]).nombre;
+
+// El estado que se enseña, que sí tiene tres: lo que se cobró a medias se llama abonada.
+export const nombreDeCobro = (estado) => (estado === 'pagada' ? 'Pagada' : estado === 'parcial' ? 'Abonada' : 'Pendiente');
+
+// Treinta abonos sobran para cualquier venta de esta tienda y ponen un techo a lo que un panel
+// con la sesión abierta puede escribir en una factura.
+export const MAX_ABONOS = 30;
 
 // Correlativo estricto: FAC-0001, FAC-0002. Es lo que se espera de un documento de venta, y a
 // diferencia del número de una cotización no lleva fecha: una factura se busca por su número.
@@ -44,6 +53,44 @@ const fechaValida = (v) => {
   const d = new Date(`${s}T12:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
+
+// Los abonos: cada entrega de dinero a cuenta de la factura, con su fecha y su referencia.
+//
+// Un abono sin monto no es un abono, así que se cae; sin fecha se le pone la de hoy, porque un
+// pago sin fecha no se puede cuadrar con el banco. El id lo trae quien lo creó o se inventa
+// aquí: sirve para poder borrar el abono equivocado sin tocar los otros.
+export function limpiarAbonos(lista) {
+  return (Array.isArray(lista) ? lista : [])
+    .map((a) => ({
+      id: texto(a && a.id, 40) || `ab_${Math.random().toString(36).slice(2, 10)}`,
+      fecha: fechaValida(a && a.fecha) ? a.fecha : hoyISO(),
+      monto: dinero(a && a.monto),
+      metodo: texto(a && a.metodo, 60),
+      referencia: texto(a && a.referencia, 80),
+    }))
+    .filter((a) => a.monto > 0)
+    .slice(0, MAX_ABONOS);
+}
+
+// Cómo va el cobro de esta factura: cuánto entró, cuánto falta y cómo se llama eso.
+//
+// La casilla "pagada" manda sobre la suma: si el dueño la marca cobrada, está cobrada aunque no
+// haya apuntado ningún abono —así funcionaba antes de que existieran los abonos y así siguen
+// funcionando las facturas viejas, que no tienen ninguno—. Al revés también vale: cuando los
+// abonos llegan al total, la factura queda pagada sola, sin tener que acordarse de la casilla.
+// El balance nunca es negativo: si se abona de más, lo que sobra es un asunto entre el dueño y
+// su cliente, no una cifra que este papel deba sacar.
+export function cobroDeFactura(factura) {
+  const f = factura || {};
+  const total = cuentasDeFactura(f).total;
+  const abonos = limpiarAbonos(f.abonos);
+  const abonado = dinero(abonos.reduce((s, a) => s + a.monto, 0));
+  const marcada = f.estadoPago === 'pagada';
+  if (marcada) return { total, abonos, abonado: Math.max(abonado, total), balance: 0, estado: 'pagada' };
+  const balance = dinero(Math.max(0, total - abonado));
+  const estado = balance === 0 && total > 0 ? 'pagada' : abonado > 0 ? 'parcial' : 'pendiente';
+  return { total, abonos, abonado, balance, estado };
+}
 
 export function limpiarFactura(factura) {
   const f = factura || {};
@@ -68,6 +115,7 @@ export function limpiarFactura(factura) {
     metodoPago: texto(f.metodoPago, 60),
     referenciaPago: texto(f.referenciaPago, 80),
     nota: texto(f.nota, MAX_NOTA),
+    abonos: limpiarAbonos(f.abonos),
     lineas,
     total: totalDeFactura({ ...f, lineas, itbisPorciento }),
   };
@@ -93,7 +141,8 @@ export function cuentasDeFactura(factura) {
 
 export const totalDeFactura = (factura) => cuentasDeFactura(factura).total;
 
-export const estaPagada = (factura) => limpiarFactura(factura).estadoPago === 'pagada';
+// Cobrada del todo: la casilla marcada o los abonos llegando al total. Las dos cuentan.
+export const estaPagada = (factura) => cobroDeFactura(factura).estado === 'pagada';
 
 // Una factura nueva nace con lo que la tienda ya tiene puesto: quien vende, cómo se cobra y si
 // se factura ITBIS. Son los mismos ajustes que usan las cotizaciones, porque son datos de la
@@ -117,6 +166,7 @@ export function facturaNueva(settings) {
     metodoPago: '',
     referenciaPago: '',
     nota: '',
+    abonos: [],
     lineas: [],
   };
 }
