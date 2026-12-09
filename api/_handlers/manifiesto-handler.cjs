@@ -1,6 +1,6 @@
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
 const { construirManifiesto } = require('../_lib/manifiesto.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // Sirve /manifest.webmanifest con el nombre y los iconos que el dueño tiene en Ajustes.
 //

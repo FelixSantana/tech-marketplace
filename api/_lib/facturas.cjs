@@ -5,7 +5,7 @@
 // lleva un NCF autorizado por la DGII. Esta tienda todavía no los tiene, y un documento que
 // PAREZCA fiscal sin serlo es peor que uno que diga claramente lo que es.
 
-const FACTURAS_KEY = 'synaptic_facturas';
+const { FACTURAS_KEY } = require('./claves.cjs');
 // Todas en una sola clave, como las órdenes y las cotizaciones. El tope evita que crezca sin
 // freno; una factura ocupa poco, así que cabe bastante más historia que de cotizaciones.
 const MAX_GUARDADAS = 1000;
@@ -13,6 +13,7 @@ const MAX_ITBIS = 100;
 const MAX_NOTA = 700;
 const MONEDAS = ['RD$', 'US$', 'EUR'];
 const ESTADOS_PAGO = ['pendiente', 'pagada'];
+const MAX_ABONOS = 30;
 
 const { lineasValidas, cuentasDe } = require('./cotizaciones.cjs');
 
@@ -28,6 +29,37 @@ const fechaValida = (v) => {
 };
 
 const numeroVisible = (numero) => `FAC-${String(entero(numero, 1, 9999999, 1)).padStart(4, '0')}`;
+
+// Los abonos a cuenta. Un abono sin monto no es un abono y se cae; sin fecha se le pone la de
+// hoy, porque un pago sin fecha no se puede cuadrar con el banco. El id es para poder borrar el
+// equivocado sin tocar los otros, y si viene sin él se le pone uno aquí.
+// Igual que en src/lib/factura.js, y la prueba cruzada vigila que no se separen.
+function limpiarAbonos(lista) {
+  return (Array.isArray(lista) ? lista : [])
+    .map((a) => ({
+      id: texto(a && a.id, 40) || `ab_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+      fecha: fechaValida(a && a.fecha) ? a.fecha : hoyISO(),
+      monto: dinero(a && a.monto),
+      metodo: texto(a && a.metodo, 60),
+      referencia: texto(a && a.referencia, 80),
+    }))
+    .filter((a) => a.monto > 0)
+    .slice(0, MAX_ABONOS);
+}
+
+// Cuánto entró y cuánto falta. La casilla "pagada" manda sobre la suma —así eran las facturas
+// antes de que existieran los abonos, y las viejas no tienen ninguno—, y los abonos que llegan
+// al total dejan la factura pagada sin tener que acordarse de la casilla.
+function cobroDeFactura(factura) {
+  const f = factura || {};
+  const total = cuentasDeFactura(f).total;
+  const abonos = limpiarAbonos(f.abonos);
+  const abonado = dinero(abonos.reduce((s, a) => s + a.monto, 0));
+  if (f.estadoPago === 'pagada') return { total, abonos, abonado: Math.max(abonado, total), balance: 0, estado: 'pagada' };
+  const balance = dinero(Math.max(0, total - abonado));
+  const estado = balance === 0 && total > 0 ? 'pagada' : abonado > 0 ? 'parcial' : 'pendiente';
+  return { total, abonos, abonado, balance, estado };
+}
 
 // Las cuentas: las mismas que una cotización, más el descuento y el envío que vienen de la
 // orden. El descuento se resta DESPUÉS del impuesto, igual que lo calculó la orden: cambiar el
@@ -70,6 +102,7 @@ function camposDelCuerpo(body) {
     metodoPago: texto(b.metodoPago, 60),
     referenciaPago: texto(b.referenciaPago, 80),
     nota: texto(b.nota, MAX_NOTA),
+    abonos: limpiarAbonos(b.abonos),
     lineas,
   };
   campos.total = cuentasDeFactura(campos).total;
@@ -174,7 +207,7 @@ function desdeCotizacion(cotizacion) {
 }
 
 module.exports = {
-  FACTURAS_KEY, MAX_GUARDADAS, MAX_ITBIS, MAX_NOTA, MONEDAS, ESTADOS_PAGO,
-  numeroVisible, cuentasDeFactura, camposDelCuerpo, siguienteNumero,
+  FACTURAS_KEY, MAX_GUARDADAS, MAX_ITBIS, MAX_NOTA, MONEDAS, ESTADOS_PAGO, MAX_ABONOS,
+  numeroVisible, cuentasDeFactura, limpiarAbonos, cobroDeFactura, camposDelCuerpo, siguienteNumero,
   crearFactura, actualizarFactura, desdeOrden, desdeCotizacion,
 };

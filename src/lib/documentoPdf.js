@@ -230,7 +230,11 @@ function bloqueDeCliente(doc, cliente, y) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(...GRIS);
-  for (const dato of [cliente.direccion, telefonoVisible(cliente.telefono) || cliente.telefono].filter(Boolean)) {
+  // El RNC va de primero, pegado al nombre, porque identifica al cliente: es el dato que su
+  // contabilidad busca en el papel. La dirección y el teléfono son para contactarlo, y van
+  // después. Solo la factura trae RNC; en la cotización el campo llega vacío y no ocupa línea.
+  const identidad = cliente.rnc ? `RNC ${cliente.rnc}` : '';
+  for (const dato of [identidad, cliente.direccion, telefonoVisible(cliente.telefono) || cliente.telefono].filter(Boolean)) {
     siguiente += 13;
     doc.text(dato, M, siguiente);
   }
@@ -305,7 +309,7 @@ function filas(doc, cuentas, y, barra, tintaBarra) {
 // Las filas de totales, a la derecha. Quien llama decide cuales: una cotizacion lleva subtotal
 // e ITBIS; una factura puede llevar ademas descuento y envio. La ultima fila —el total— va
 // siempre en grande y debajo de la raya del color de la tienda.
-function totales(doc, { filas, totalEtiqueta, totalValor, pie }, y, barra) {
+function totales(doc, { filas, totalEtiqueta, totalValor, despues, pie }, y, barra) {
   const xEtiqueta = DER - 110;
   let actual = y + 26;
 
@@ -336,6 +340,23 @@ function totales(doc, { filas, totalEtiqueta, totalValor, pie }, y, barra) {
   doc.setCharSpace(0);
   doc.setFontSize(13);
   doc.text(cifra(totalValor), DER, actual, { align: 'right' });
+
+  // Lo cobrado a cuenta y lo que queda van DEBAJO del total, no entre las filas de arriba: un
+  // abono no cambia lo que costó la venta, cambia lo que falta por cobrar. Puesto arriba haría
+  // pensar que el total ya viene descontado, y entonces el papel se contradice con la orden.
+  // La ultima fila —el balance— en negrita: es la cifra que se mira.
+  for (const [etiqueta, valor, destacada] of (despues || []).filter(Boolean)) {
+    actual += 18;
+    doc.setFont('helvetica', destacada ? 'bold' : 'normal');
+    doc.setFontSize(destacada ? 9.5 : 8.5);
+    doc.setTextColor(...(destacada ? TINTA : GRIS));
+    doc.setCharSpace(0.4);
+    doc.text(etiqueta, xEtiqueta, actual, { align: 'right' });
+    doc.setCharSpace(0);
+    doc.setFontSize(destacada ? 11.5 : 10);
+    doc.setTextColor(...TINTA);
+    doc.text(cifra(valor), DER, actual, { align: 'right' });
+  }
 
   // La linea pequeña de debajo: "Precios con ITBIS incluido", "Sin valor fiscal". Sin ella el
   // cliente ve una base que no cuadra con el precio publicado y piensa que hay un error.

@@ -10,9 +10,7 @@ const { kvGet, kvSet } = require('../_lib/kv.cjs');
 const { COTIZACIONES_KEY, MAX_GUARDADAS, crearCotizacion, actualizarCotizacion, lineasParaOrden, numeroDeCotizacion } = require('../_lib/cotizaciones.cjs');
 const { buildAdminItems, money, reservasDeOrdenes } = require('../_lib/orders-logic.cjs');
 
-const ORDERS_KEY = 'synaptic_orders';
-const RESERVED_KEY = 'synaptic_reservas';
-const CATALOG_KEY = 'synaptic_catalog';
+const { ORDERS_KEY, RESERVED_KEY, CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // Convertir una cotizacion aceptada en orden.
 //

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { IconoDocumento, IconoDescargar, IconoVisto, IconoRefrescar } from '../Iconos';
 import {
-  ESTADOS_PAGO, numeroDeFactura, cuentasDeFactura, formaDePago, MAX_NOTA, AVISO_SIN_NCF,
+  ESTADOS_PAGO, numeroDeFactura, cuentasDeFactura, cobroDeFactura, nombreDeCobro,
+  formaDePago, MAX_NOTA, MAX_ABONOS, AVISO_SIN_NCF,
 } from '../../lib/factura';
 import { pdfDeFactura, descargarArchivo, abrirEnPestana } from '../../lib/facturaPdf';
 import { ajustesDeEnvio } from '../../lib/envio';
 import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=facturas';
+const hoyISO = () => new Date().toISOString().slice(0, 10);
+const ABONO_EN_BLANCO = { fecha: '', monto: '', metodo: '', referencia: '' };
 const money = (n, moneda = 'RD$') => `${moneda} ${Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fechaCorta = (iso) => { const [a, m, d] = String(iso || '').split('-'); return a ? `${d}/${m}/${a}` : ''; };
 
@@ -23,6 +26,9 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
   const [busqueda, setBusqueda] = useState('');
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(null);
+  // El abono que se está escribiendo, aparte del formulario: hasta que se pulsa "Agregar" no es
+  // un abono, es un renglón a medio llenar, y no tiene por qué entrar en lo que se guarda.
+  const [nuevoAbono, setNuevoAbono] = useState(ABONO_EN_BLANCO);
   const [ocupado, setOcupado] = useState(false);
   const uid = useId();
   const monedaTienda = (settings && settings.currency) || 'RD$';
@@ -46,8 +52,12 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
     if (!q) return true;
     return `${numeroDeFactura(f)} ${f.cliente || ''} ${(f.lineas || []).map((l) => l.descripcion).join(' ')}`.toLowerCase().includes(q);
   });
-  const pagadas = lista.filter((f) => f.estadoPago === 'pagada');
-  const porCobrar = lista.filter((f) => f.estadoPago !== 'pagada');
+  // Las cuentas de arriba miran el cobro real, no la casilla: una factura con la mitad
+  // entregada no está ni cobrada ni por cobrar entera, y contarla a un lado o al otro miente
+  // sobre el dinero que falta por entrar, que es justo lo que estas cuatro cifras existen para
+  // decir. Así que lo que se suma son balances.
+  const cobros = lista.map((f) => cobroDeFactura(f));
+  const porCobrar = cobros.filter((c) => c.balance > 0);
 
   const ver = async (factura) => {
     const pestana = window.open('', '_blank');
@@ -103,9 +113,29 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
       condicionPago: f.condicionPago || '', metodoPago: f.metodoPago || '', referenciaPago: f.referenciaPago || '',
       estadoPago: f.estadoPago || 'pendiente', nota: f.nota || '',
       descuento: Number(f.descuento || 0), envio: Number(f.envio || 0),
+      abonos: (f.abonos || []).map((a) => ({ ...a })),
     });
+    setNuevoAbono({ ...ABONO_EN_BLANCO, fecha: hoyISO() });
   };
-  const cerrar = () => { setEditando(null); setForm(null); };
+  const cerrar = () => { setEditando(null); setForm(null); setNuevoAbono(ABONO_EN_BLANCO); };
+
+  // Agregar y quitar abonos cambia el formulario, no la factura: nada viaja al servidor hasta
+  // que se pulsa Guardar, igual que con el resto de los campos.
+  const agregarAbono = () => {
+    const monto = Number(nuevoAbono.monto);
+    if (!Number.isFinite(monto) || monto <= 0) return showToast('El abono necesita un monto.');
+    if (form.abonos.length >= MAX_ABONOS) return showToast(`No caben más de ${MAX_ABONOS} abonos en una factura.`);
+    const abono = {
+      id: `ab_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      fecha: nuevoAbono.fecha || hoyISO(),
+      monto,
+      metodo: nuevoAbono.metodo.trim(),
+      referencia: nuevoAbono.referencia.trim(),
+    };
+    setForm({ ...form, abonos: [...form.abonos, abono] });
+    setNuevoAbono({ ...ABONO_EN_BLANCO, fecha: hoyISO() });
+  };
+  const quitarAbono = (id) => setForm({ ...form, abonos: form.abonos.filter((a) => a.id !== id) });
   const guardarEdicion = async () => {
     if (!form.cliente.trim()) return showToast('La factura necesita un cliente.');
     setOcupado(true);
@@ -121,6 +151,7 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
     // descuento mueven el total, y se ve moverse antes de guardar. El servidor vuelve a hacer
     // esta misma cuenta al recibir el PUT, así que lo de aquí es solo para mirar.
     const cuentas = cuentasDeFactura({ ...factura, ...form });
+    const cobro = cobroDeFactura({ ...factura, ...form });
     const monedaForm = factura.moneda || monedaTienda;
     const zonas = ajustesDeEnvio(settings).zonas;
     // Qué zona corresponde al monto escrito. Si dos zonas cuestan lo mismo gana la primera: da
@@ -162,12 +193,45 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
           <label htmlFor={`${uid}-desc`}>Descuento<input id={`${uid}-desc`} type="number" min="0" step="0.01" value={form.descuento} onChange={(e) => setForm({ ...form, descuento: e.target.value })} /></label>
           <label htmlFor={`${uid}-nota`}>Nota<textarea id={`${uid}-nota`} rows={3} maxLength={MAX_NOTA} value={form.nota} onChange={(e) => setForm({ ...form, nota: e.target.value })} /></label>
         </div>
+        {/* Los abonos: lo que el cliente ha ido entregando a cuenta de esta factura.
+            No se editan, se agregan y se quitan. Un abono es un hecho —entró este dinero este
+            día—, y poder reescribirle el monto a uno ya apuntado convierte el historial de
+            cobros en algo que no se puede defender delante del cliente. Si uno está mal, se
+            quita y se vuelve a poner. */}
+        <h3 className="subsection-title">Abonos</h3>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Lo que el cliente ha entregado a cuenta. El balance sale solo, y cuando los abonos llegan al total la factura queda pagada sin tocar la casilla de estado.
+        </p>
+        {form.abonos.length > 0 && (
+          <div className="order-product-lines">
+            {form.abonos.map((a) => (
+              <div className="order-product-line abono-fila" key={a.id}>
+                <label>Fecha<input value={fechaCorta(a.fecha)} readOnly /></label>
+                <label>Monto<input className="mono" value={money(a.monto, monedaForm)} readOnly /></label>
+                <label>Forma de pago<input value={a.metodo || '—'} readOnly /></label>
+                <label>Referencia<input value={a.referencia || '—'} readOnly /></label>
+                <button type="button" className="icon-btn danger-icon" title="Quitar este abono" aria-label={`Quitar el abono de ${money(a.monto, monedaForm)}`} onClick={() => quitarAbono(a.id)}>✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="order-product-line abono-fila abono-nuevo">
+          <label htmlFor={`${uid}-ab-fecha`}>Fecha<input id={`${uid}-ab-fecha`} type="date" value={nuevoAbono.fecha} onChange={(e) => setNuevoAbono({ ...nuevoAbono, fecha: e.target.value })} /></label>
+          <label htmlFor={`${uid}-ab-monto`}>Monto<input id={`${uid}-ab-monto`} type="number" min="0" step="0.01" placeholder="0.00" value={nuevoAbono.monto} onChange={(e) => setNuevoAbono({ ...nuevoAbono, monto: e.target.value })} /></label>
+          <label htmlFor={`${uid}-ab-metodo`}>Forma de pago<input id={`${uid}-ab-metodo`} value={nuevoAbono.metodo} placeholder="Transferencia, efectivo…" onChange={(e) => setNuevoAbono({ ...nuevoAbono, metodo: e.target.value })} /></label>
+          <label htmlFor={`${uid}-ab-ref`}>Referencia<input id={`${uid}-ab-ref`} value={nuevoAbono.referencia} placeholder="Número de operación" onChange={(e) => setNuevoAbono({ ...nuevoAbono, referencia: e.target.value })} /></label>
+          <button type="button" className="icon-btn" title="Agregar este abono" aria-label="Agregar este abono" onClick={agregarAbono}>+</button>
+        </div>
+
         <div className="cotizacion-cuentas">
           <div><span>Subtotal</span><strong className="mono">{money(cuentas.subtotal, monedaForm)}</strong></div>
           {cuentas.tasa > 0 && <div><span>ITBIS {cuentas.tasa}%{cuentas.incluido ? ' (incluido en los precios)' : ''}</span><strong className="mono">{money(cuentas.itbis, monedaForm)}</strong></div>}
           {cuentas.descuento > 0 && <div><span>Descuento</span><strong className="mono">−{money(cuentas.descuento, monedaForm)}</strong></div>}
           {cuentas.envio > 0 && <div><span>Envío</span><strong className="mono">{money(cuentas.envio, monedaForm)}</strong></div>}
           <div className="cotizacion-cuentas-total"><span>Total</span><strong className="mono">{money(cuentas.total, monedaForm)}</strong></div>
+          {/* Debajo del total, no entre las filas de arriba: un abono no abarata la venta. */}
+          {cobro.abonos.length > 0 && <div><span>Abonado</span><strong className="mono">−{money(cobro.abonado, monedaForm)}</strong></div>}
+          {cobro.abonos.length > 0 && <div className="cotizacion-cuentas-total"><span>Balance</span><strong className="mono">{money(cobro.balance, monedaForm)}</strong></div>}
         </div>
         <div className="form-actions">
           <button className="btn-secondary" onClick={cerrar}>Cancelar</button>
@@ -190,8 +254,8 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
       <div className="orders-stats">
         <div className="stat-card"><span>Facturas</span><strong>{lista.length}</strong></div>
         <div className="stat-card"><span>Por cobrar</span><strong>{porCobrar.length}</strong></div>
-        <div className="stat-card"><span>Monto por cobrar</span><strong>{money(porCobrar.reduce((s, f) => s + Number(f.total || 0), 0), monedaTienda)}</strong></div>
-        <div className="stat-card"><span>Cobrado</span><strong>{money(pagadas.reduce((s, f) => s + Number(f.total || 0), 0), monedaTienda)}</strong></div>
+        <div className="stat-card"><span>Monto por cobrar</span><strong>{money(porCobrar.reduce((s, c) => s + c.balance, 0), monedaTienda)}</strong></div>
+        <div className="stat-card"><span>Cobrado</span><strong>{money(cobros.reduce((s, c) => s + (c.total - c.balance), 0), monedaTienda)}</strong></div>
       </div>
 
       <div className="orders-toolbar">
@@ -219,16 +283,23 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
             <thead><tr>{['Número', 'Cliente', 'Renglones', 'Total', 'Estado', 'Fecha', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>{visibles.map((f) => {
               const cuentas = cuentasDeFactura(f);
+              const cobro = cobroDeFactura(f);
               return (
                 <tr key={f.id}>
                   <td className="mono order-id">{numeroDeFactura(f)}</td>
                   <td><strong>{f.cliente}</strong>{formaDePago(f) && <small>{formaDePago(f)}</small>}</td>
                   <td className="order-products-cell">{(f.lineas || []).map((l) => `${l.descripcion} ×${l.cantidad}`).join(', ')}</td>
-                  <td className="mono"><strong>{money(cuentas.total, f.moneda || monedaTienda)}</strong>{cuentas.envio > 0 && <small className="order-envio">envío {money(cuentas.envio, f.moneda || monedaTienda)}</small>}{cuentas.descuento > 0 && <small className="order-envio">descuento −{money(cuentas.descuento, f.moneda || monedaTienda)}</small>}</td>
+                  <td className="mono"><strong>{money(cuentas.total, f.moneda || monedaTienda)}</strong>{cuentas.envio > 0 && <small className="order-envio">envío {money(cuentas.envio, f.moneda || monedaTienda)}</small>}{cuentas.descuento > 0 && <small className="order-envio">descuento −{money(cuentas.descuento, f.moneda || monedaTienda)}</small>}{cobro.estado === 'parcial' && <small className="order-balance">abonado {money(cobro.abonado, f.moneda || monedaTienda)} · falta {money(cobro.balance, f.moneda || monedaTienda)}</small>}</td>
                   <td>
+                    {/* La casilla guarda pendiente o pagada; "abonada" no se guarda, sale de los
+                        abonos. Por eso cuando hay abonos se enseña el estado real al lado del
+                        desplegable en vez de meterlo dentro: elegir "Abonada" a mano no
+                        significaría nada, y el desplegable seguiría teniendo que decir qué hay
+                        guardado de verdad. */}
                     <select className={`status-select status-fac-${f.estadoPago}`} aria-label={`Estado de la factura ${numeroDeFactura(f)}`} value={f.estadoPago} onChange={(e) => cambiarEstado(f, e.target.value)}>
                       {ESTADOS_PAGO.map((e2) => <option key={e2.valor} value={e2.valor}>{e2.nombre}</option>)}
                     </select>
+                    {cobro.estado !== f.estadoPago && <small className="estado-real">{nombreDeCobro(cobro.estado)}</small>}
                   </td>
                   <td className="order-date">{fechaCorta(f.fecha)}</td>
                   <td className="order-actions">

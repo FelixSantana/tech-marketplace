@@ -2,12 +2,13 @@ const crypto = require('crypto');
 const { kvGet, kvSet, kvSetEx, kvConfigured } = require('../_lib/kv.cjs');
 const { AUTH_KEY, TOKEN_TTL_MS, hashPassword, safeEqual, signToken } = require('../_lib/auth.cjs');
 const { esperaRestante, registrarFallo, limpiar, mensajeDeEspera, OLVIDO_MS } = require('../_lib/login-rate.cjs');
+const { claveDeIntentos } = require('../_lib/claves.cjs');
 
 function clientIp(req) {
   const forwarded = req.headers?.['x-forwarded-for'] || '';
   return String(forwarded).split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
 }
-const claveIntentos = (req) => `synaptic_login_rate:${clientIp(req)}`;
+const claveIntentos = (req) => claveDeIntentos(clientIp(req));
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');

@@ -7,18 +7,15 @@ const { resolverCupon, usosDeCupones } = require('../_lib/cupones.cjs');
 const { vacio: metricasVacias, registrarEvento } = require('../_lib/metricas.cjs');
 const { SUBS_KEY, configuracion: configPush, avisoDePedido } = require('../_lib/push.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
-const ORDERS_KEY = 'synaptic_orders';
+const { ORDERS_KEY, RESERVED_KEY, METRICAS_KEY, CATALOG_KEY, claveDePedidos } = require('../_lib/claves.cjs');
 // Resumen de unidades apartadas por pedidos vigentes. Se guarda aparte para que la tienda lo
 // lea sin traerse las mil ordenes en cada visita.
-const RESERVED_KEY = 'synaptic_reservas';
-const METRICAS_KEY = 'synaptic_metricas';
-const CATALOG_KEY = 'synaptic_catalog';
 const RATE_LIMIT = 8;
 const RATE_WINDOW_SECONDS = 60;
 function parseBody(req) { if (!req.body) return {}; if (typeof req.body === 'object') return req.body; try { return JSON.parse(req.body); } catch { return {}; } }
 async function requireAdmin(req) { const admin = await kvGet(AUTH_KEY); if (!admin) return { ok: false, status: 503, error: 'ADMIN_NOT_CONFIGURED' }; const token = extractBearer(req); if (!token || !verifyToken(token, admin.secret)) return { ok: false, status: 401, error: 'UNAUTHORIZED' }; return { ok: true }; }
 function clientIp(req) { const forwarded = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'] || ''; return String(forwarded).split(',')[0].trim() || req.socket?.remoteAddress || 'unknown'; }
-async function rateLimitPublic(req) { const bucket = Math.floor(Date.now() / (RATE_WINDOW_SECONDS * 1000)); const key = `synaptic_order_rate:${clientIp(req)}:${bucket}`; const current = await kvGet(key); const count = Number(current?.count || 0) + 1; if (count > RATE_LIMIT) return false; await kvSetEx(key, { count }, RATE_WINDOW_SECONDS + 10); return true; }
+async function rateLimitPublic(req) { const bucket = Math.floor(Date.now() / (RATE_WINDOW_SECONDS * 1000)); const key = claveDePedidos(clientIp(req), bucket); const current = await kvGet(key); const count = Number(current?.count || 0) + 1; if (count > RATE_LIMIT) return false; await kvSetEx(key, { count }, RATE_WINDOW_SECONDS + 10); return true; }
 function cleanPhone(value) { return String(value || '').replace(/\D/g, '').slice(0, 20); }
 async function getCatalog() { return (await kvGet(CATALOG_KEY)) || { products: [], settings: {} }; }
 function makeOrder(body, items, source, entrega, cupon) { const subtotal = money(items.reduce((sum, item) => sum + item.subtotal, 0)); const envio = money(entrega && entrega.costo); const descuento = money(cupon && cupon.descuento); const total = money(Math.max(0, subtotal - descuento) + envio); const now = new Date().toISOString(); return { id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, customerName: cleanText(body.customerName || body.name, 120), phone: cleanPhone(body.phone || body.customerPhone), products: items, subtotal, shipping: envio, discount: descuento, coupon: cupon || null, delivery: entrega || { modo: 'coordinado', zonaId: null, zonaNombre: '', direccion: '', costo: 0 }, total, status: 'pending', paymentStatus: 'pending', shippingStatus: 'pending', notes: cleanText(body.notes, 1000), source, inventoryDeducted: false, createdAt: now, updatedAt: now }; }

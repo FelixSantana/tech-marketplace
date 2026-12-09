@@ -70,6 +70,21 @@ función que lee el nombre real de Ajustes.
 
 Si cambias el nombre de la tienda más adelante, cambia también esta variable y vuelve a desplegar.
 
+### El nombre de las claves de la base de datos
+
+Opcional, y **solo en una tienda nueva, antes del primer pedido**:
+
+- `TIENDA_PREFIJO` — con qué empieza el nombre de cada clave en Redis (`acme_`, `repuestoslr_`).
+  Solo letras, números y guion bajo. Por defecto es `synaptic_`.
+
+Cada tienda tiene su propia base de datos, así que esto no separa a dos clientes: sirve para que
+en el panel de Redis las claves se llamen como el negocio y no como la primera tienda que se hizo
+con esta plantilla.
+
+**No lo cambies en una tienda que ya está funcionando.** Cambiar el prefijo no mueve los datos:
+los deja donde están, con un nombre que ya nadie lee. La tienda arrancaría vacía —sin catálogo,
+sin pedidos y sin la cuenta de administrador— con todo todavía guardado al lado.
+
 ### Que Google encuentre la tienda
 
 Una vez desplegada, date de alta en **Google Search Console** y envíale el mapa del sitio. Sin

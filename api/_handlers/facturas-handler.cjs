@@ -8,9 +8,7 @@
 const { kvGet, kvSet } = require('../_lib/kv.cjs');
 const { FACTURAS_KEY, MAX_GUARDADAS, crearFactura, actualizarFactura, desdeOrden, desdeCotizacion } = require('../_lib/facturas.cjs');
 
-const ORDERS_KEY = 'synaptic_orders';
-const COTIZACIONES_KEY = 'synaptic_cotizaciones';
-const CATALOG_KEY = 'synaptic_catalog';
+const { ORDERS_KEY, COTIZACIONES_KEY, CATALOG_KEY } = require('../_lib/claves.cjs');
 
 const texto = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 

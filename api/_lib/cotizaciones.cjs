@@ -6,7 +6,7 @@
 // cuerpo se ignora por completo —se suma de las lineas— para que no pueda guardarse un papel
 // cuyos renglones no cuadren con su propio total.
 
-const COTIZACIONES_KEY = 'synaptic_cotizaciones';
+const { COTIZACIONES_KEY } = require('./claves.cjs');
 // Las cotizaciones viven todas en una sola clave, como las ordenes. El tope existe para que esa
 // clave no crezca sin freno: pasadas 500 se cae la mas vieja.
 const MAX_GUARDADAS = 500;

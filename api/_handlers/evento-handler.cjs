@@ -2,8 +2,7 @@ const { kvGet, kvSet, kvSetEx, kvConfigured } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { TIPOS, vacio, registrarEvento, resumen } = require('../_lib/metricas.cjs');
 
-const METRICAS_KEY = 'synaptic_metricas';
-const CATALOG_KEY = 'synaptic_catalog';
+const { METRICAS_KEY, CATALOG_KEY, claveDeEventos } = require('../_lib/claves.cjs');
 const LIMITE_POR_MINUTO = 60;
 
 function clientIp(req) {
@@ -15,7 +14,7 @@ function clientIp(req) {
 // infle los contadores o gaste la cuota de la base a fuerza de peticiones.
 async function dentroDelLimite(req) {
   const bucket = Math.floor(Date.now() / 60000);
-  const key = `synaptic_evento_rate:${clientIp(req)}:${bucket}`;
+  const key = claveDeEventos(clientIp(req), bucket);
   const actual = await kvGet(key);
   const cuenta = Number(actual?.count || 0) + 1;
   if (cuenta > LIMITE_POR_MINUTO) return false;

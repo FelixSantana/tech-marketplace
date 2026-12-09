@@ -76,4 +76,20 @@ function htmlDelPanelEnElBuild() {
 
 export default defineConfig({
   plugins: [react(), origenEnHtml(), htmlDelPanelEnElBuild()],
+  build: {
+    // Sin esto, el minificador reescribe TODAS las consultas de medios a la sintaxis de rango:
+    // `@media (max-width:760px)` sale del build como `@media (width<=760px)`. Esa forma no
+    // existe antes de Safari 16.4, Chrome 104 ni Firefox 102, y un navegador que no entiende la
+    // consulta no se salta una regla: se salta el bloque entero. El sitio tiene dieciocho de
+    // esas consultas y ninguna clasica, asi que en un iPhone sin actualizar desde principios de
+    // 2023 la tienda se veia con la maqueta de escritorio metida en 390px: el panel, la
+    // cuadricula, el detalle y las fichas, todo.
+    //
+    // No vale ponerlo en browserslist: ahi no lo lee nadie —se comprobo, el CSS salia con el
+    // mismo hash—. Es este ajuste el que manda sobre el CSS.
+    //
+    // Solo toca al CSS. El JavaScript del sitio ya funciona en esos navegadores: lo mas nuevo
+    // que lleva el paquete son `??=`, `||=` y `&&=`, que estan desde Safari 14.
+    cssTarget: ['chrome87', 'edge88', 'firefox78', 'safari14'],
+  },
 })
