@@ -2,9 +2,7 @@ const { kvGet, kvSet, kvConfigured } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { catalogVersion, prepareCatalogWrite, bumpVersion } = require('../_lib/catalog-logic.cjs');
 const { agregarRespaldo, conFotosDe, resumenDeRespaldos } = require('../_lib/backup-logic.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
-const RESERVED_KEY = 'synaptic_reservas';
-const BACKUP_KEY = 'synaptic_catalog_bak';
+const { CATALOG_KEY, RESERVED_KEY, BACKUP_KEY } = require('../_lib/claves.cjs');
 const DEFAULT_DATA = {
   // Una tienda nueva nace SIN nombre, no con el de otra. El vacio es lo que hace que la
   // cabecera enseñe el marcador de posicion y el dueño sepa que le toca escribir el suyo.

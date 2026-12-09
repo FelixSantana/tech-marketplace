@@ -5,7 +5,7 @@
 // lleva un NCF autorizado por la DGII. Esta tienda todavía no los tiene, y un documento que
 // PAREZCA fiscal sin serlo es peor que uno que diga claramente lo que es.
 
-const FACTURAS_KEY = 'synaptic_facturas';
+const { FACTURAS_KEY } = require('./claves.cjs');
 // Todas en una sola clave, como las órdenes y las cotizaciones. El tope evita que crezca sin
 // freno; una factura ocupa poco, así que cabe bastante más historia que de cotizaciones.
 const MAX_GUARDADAS = 1000;

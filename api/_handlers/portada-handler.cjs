@@ -3,7 +3,7 @@
 const ARCHIVO_TIENDA = 'tienda.html';
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
 const { inyectarPortada } = require('../_lib/portada-html.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // Sirve la portada con los productos ya dentro del HTML, para que un rastreador que no ejecuta
 // JavaScript vea de que va esta tienda. El por que esta en portada-html.cjs.

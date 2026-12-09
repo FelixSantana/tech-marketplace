@@ -1,5 +1,5 @@
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // Sirve /og.jpg: la imagen que WhatsApp, Facebook y Google muestran al compartir la portada.
 //

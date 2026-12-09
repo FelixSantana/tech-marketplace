@@ -1,6 +1,6 @@
 // Cotizaciones: el papel con precios que se le manda a un cliente ANTES de que haya venta.
 //
-// Una cotizacion NO es una orden, y por eso vive en su propia lista y no en `synaptic_orders`:
+// Una cotizacion NO es una orden, y por eso vive en su propia lista y no en la de las ordenes:
 // no aparta unidades, no descuenta inventario, no cuenta como ingreso y no dispara el aviso al
 // telefono. Si cotizar moviera el stock, un cliente que pide precio por cinco laptops dejaria
 // la tienda sin esas cinco para todo el mundo mientras se lo piensa.

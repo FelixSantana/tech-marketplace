@@ -14,7 +14,7 @@ const { buildPathname, blobConfigured, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_
 const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, SUPLIDORES, MAX_FOTOS } = require('../_lib/importador.cjs');
 const dns = require('node:dns').promises;
 
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 const TIEMPO_MS = 12000;
 const MAX_PAGINA = 2 * 1024 * 1024;
 const MAX_SALTOS = 3;

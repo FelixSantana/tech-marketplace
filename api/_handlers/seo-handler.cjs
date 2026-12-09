@@ -1,7 +1,7 @@
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
 const { construirSitemap, construirRobots } = require('../_lib/sitemap.cjs');
 const { origenDePeticion } = require('../_lib/origen.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // /robots.txt y /sitemap.xml, los dos desde aqui.
 //

@@ -14,7 +14,7 @@
 // LO QUE VIVE AQUI es solo lo que se puede probar sin red: decidir si esta configurado, armar
 // el texto del aviso y mantener la lista de dispositivos. El envio en si lo hace el handler.
 
-const SUBS_KEY = 'synaptic_push_subs';
+const { SUBS_KEY } = require('./claves.cjs');
 
 // El par de claves VAPID identifica a ESTA tienda ante el servicio de push del navegador. La
 // publica viaja al navegador —es publica, por eso se llama asi—; la privada solo la ve el

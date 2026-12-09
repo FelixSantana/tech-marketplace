@@ -3,7 +3,7 @@ const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { parseDataUrl, buildPathname, blobConfigured, opcionesDeAlmacen, esPrivado } = require('../_lib/upload-logic.cjs');
 const { urlsDeRespaldos } = require('../_lib/backup-logic.cjs');
-const BACKUP_KEY = 'synaptic_catalog_bak';
+const { BACKUP_KEY } = require('../_lib/claves.cjs');
 
 const MENSAJES = {
   INVALID_IMAGE: 'La imagen no se pudo leer.',

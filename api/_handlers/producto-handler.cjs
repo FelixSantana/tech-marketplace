@@ -3,7 +3,7 @@
 const ARCHIVO_TIENDA = 'tienda.html';
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
 const { inyectarMetaProducto } = require('../_lib/producto-html.cjs');
-const CATALOG_KEY = 'synaptic_catalog';
+const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 const sufijoDeId = (id) => String(id || '').split('_').pop().slice(-6).toLowerCase();
 
