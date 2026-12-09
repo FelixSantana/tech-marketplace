@@ -53,3 +53,26 @@ describe('el aspecto de los campos de formulario', () => {
     }
   });
 });
+
+// El minificador reescribe las consultas de medios a sintaxis de rango —(width<=760px)— que no
+// existe antes de Safari 16.4, Chrome 104 ni Firefox 102. Un navegador que no entiende la
+// consulta se salta el bloque ENTERO, y el sitio no tiene ni una consulta clásica: en un iPhone
+// sin actualizar desde principios de 2023 la tienda salía con la maqueta de escritorio metida en
+// 390px. Lo único que lo evita es build.cssTarget en vite.config.js. Es una línea fácil de
+// borrar en una limpieza, y el estropicio no se ve desde un ordenador moderno.
+describe('el objetivo del CSS compilado', () => {
+  const config = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
+
+  it('está puesto', () => {
+    expect(config).toMatch(/cssTarget\s*:/);
+  });
+
+  it('incluye un Safari anterior al 16.4, que es de donde viene el problema', () => {
+    const encontrado = config.match(/cssTarget\s*:\s*\[([^\]]*)\]/);
+    const objetivos = encontrado ? encontrado[1] : '';
+    const safari = objetivos.match(/safari(\d+)(?:\.(\d+))?/);
+    expect(safari).not.toBeNull();
+    const version = Number(safari[1]) + Number(safari[2] || 0) / 10;
+    expect(version).toBeLessThan(16.4);
+  });
+});
