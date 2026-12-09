@@ -230,7 +230,11 @@ function bloqueDeCliente(doc, cliente, y) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(...GRIS);
-  for (const dato of [cliente.direccion, telefonoVisible(cliente.telefono) || cliente.telefono].filter(Boolean)) {
+  // El RNC va de primero, pegado al nombre, porque identifica al cliente: es el dato que su
+  // contabilidad busca en el papel. La dirección y el teléfono son para contactarlo, y van
+  // después. Solo la factura trae RNC; en la cotización el campo llega vacío y no ocupa línea.
+  const identidad = cliente.rnc ? `RNC ${cliente.rnc}` : '';
+  for (const dato of [identidad, cliente.direccion, telefonoVisible(cliente.telefono) || cliente.telefono].filter(Boolean)) {
     siguiente += 13;
     doc.text(dato, M, siguiente);
   }

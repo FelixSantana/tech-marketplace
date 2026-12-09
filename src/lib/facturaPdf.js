@@ -39,7 +39,7 @@ export async function pdfDeFactura(facturaCruda, settings) {
       ['Forma de pago:', formaDePago(factura)],
       ['Estado:', nombreDeEstadoPago(factura.estadoPago).toUpperCase()],
     ],
-    cliente: { nombre: factura.cliente, direccion: factura.clienteDireccion, telefono: factura.clienteTelefono },
+    cliente: { nombre: factura.cliente, rnc: factura.clienteRnc, direccion: factura.clienteDireccion, telefono: factura.clienteTelefono },
     cuentas,
     totales: {
       filas,
