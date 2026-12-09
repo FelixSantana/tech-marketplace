@@ -118,14 +118,32 @@ function suplidorDe(url) {
   return cfg ? { host, ruta: u.pathname, cfg } : null;
 }
 
+// Cómo se saca el slug de una dirección de WooCommerce cuando el suplidor no dice otra cosa: el
+// último trozo del camino. Sirve para /producto/x/, /product/x/ y /tienda/x/, que es como lo
+// tiene montado prácticamente todo el mundo. Un suplidor solo necesita su propia regla si su
+// camino no termina en el slug.
+const slugPorDefecto = (ruta) => {
+  const trozos = String(ruta || '').split('/').filter(Boolean);
+  return trozos.length ? decodeURIComponent(trozos[trozos.length - 1]) : '';
+};
+
+// La dirección de la API de la tienda, que en WooCommerce es siempre la misma y es pública.
+const apiPorDefecto = (slug, host) => `https://${host}/wp-json/wc/store/v1/products?slug=${encodeURIComponent(slug)}`;
+
 // La dirección que hay que descargar: para WooCommerce no es la página, es su API.
+//
+// Para añadir un suplidor nuevo basta una entrada en SUPLIDORES. Si usa WooCommerce —y lo usa
+// media República Dominicana— con el nombre, 'woocommerce' y la moneda ya anda: el slug y la
+// API salen de los valores por defecto de aquí arriba. Lo que NO se puede saltar es comprobar a
+// mano, con una dirección de verdad de ese suplidor, que la API contesta y que el precio que
+// devuelve es el que se ve en la página; y la moneda nunca se adivina.
 function destinoDe(url) {
   const s = suplidorDe(url);
   if (!s) return null;
   if (s.cfg.estrategia !== 'woocommerce') return { url: `https://${s.host}${s.ruta}`, cfg: s.cfg, tipo: 'html' };
-  const slug = s.cfg.slugDesde(s.ruta);
+  const slug = (s.cfg.slugDesde || slugPorDefecto)(s.ruta);
   if (!slug) return null;
-  return { url: s.cfg.api(slug, s.host), cfg: s.cfg, tipo: 'json' };
+  return { url: (s.cfg.api || apiPorDefecto)(slug, s.host), cfg: s.cfg, tipo: 'json' };
 }
 
 // --- Direcciones que no se pueden pedir ---
@@ -275,7 +293,7 @@ const MENSAJES_AVISO = {
 
 module.exports = {
   SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO,
-  suplidorDe, destinoDe, esDireccionPrivada,
+  suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto,
   decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
   ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,
 };

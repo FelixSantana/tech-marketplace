@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   suplidorDe, destinoDe, esDireccionPrivada, decodificar, textoDeHtml,
   metaOpenGraph, precioPorPatron, precioDeVenta, ajustesDeImportacion,
-  desdeWoo, desdeHtml, SUPLIDORES,
+  desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto,
 } = require('./importador.cjs');
 
 const AJUSTES = { importacion: { margen: 40, redondeo: 50 } };
@@ -233,5 +233,42 @@ describe('utilidades de texto', () => {
 
   it('lee OpenGraph con los atributos en cualquier orden', () => {
     expect(metaOpenGraph('<meta content="X" property="og:title">', 'og:title')).toBe('X');
+  });
+});
+
+// Añadir un suplidor de WooCommerce tiene que ser una línea: nombre, estrategia y moneda. El
+// slug y la dirección de la API salen de los valores por defecto, y estas pruebas los fijan
+// para que el día que se añada el tercero no haya que averiguarlos otra vez.
+describe('los valores por defecto de un suplidor de WooCommerce', () => {
+  it('el slug es el último trozo del camino, lo llame como lo llame cada tienda', () => {
+    expect(slugPorDefecto('/producto/laptop-dell-3380/')).toBe('laptop-dell-3380');
+    expect(slugPorDefecto('/product/laptop-dell-3380')).toBe('laptop-dell-3380');
+    expect(slugPorDefecto('/tienda/laptop-dell-3380/')).toBe('laptop-dell-3380');
+    expect(slugPorDefecto('/es/catalogo/categoria/monitor-22')).toBe('monitor-22');
+    expect(slugPorDefecto('/producto/monitor%2022%22/')).toBe('monitor 22"');
+  });
+
+  it('sin camino no hay slug, y sin slug no se pide nada', () => {
+    expect(slugPorDefecto('/')).toBe('');
+    expect(slugPorDefecto('')).toBe('');
+    expect(slugPorDefecto(null)).toBe('');
+  });
+
+  it('la dirección de la API es la de WooCommerce, con el slug escapado', () => {
+    expect(apiPorDefecto('monitor 22"', 'tienda.example.com'))
+      .toBe('https://tienda.example.com/wp-json/wc/store/v1/products?slug=monitor%2022%22');
+  });
+
+  it('un suplidor sin reglas propias sigue resolviendo su destino', () => {
+    // Se monta uno de mentira sobre la misma tabla para no depender de los dos que ya hay.
+    SUPLIDORES['prueba.example.com'] = { nombre: 'Prueba', estrategia: 'woocommerce', moneda: 'DOP' };
+    try {
+      const d = destinoDe('https://prueba.example.com/producto/teclado-k552/');
+      expect(d.tipo).toBe('json');
+      expect(d.url).toBe('https://prueba.example.com/wp-json/wc/store/v1/products?slug=teclado-k552');
+      expect(d.cfg.moneda).toBe('DOP');
+    } finally {
+      delete SUPLIDORES['prueba.example.com'];
+    }
   });
 });
