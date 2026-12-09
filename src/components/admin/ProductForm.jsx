@@ -7,6 +7,7 @@ import VitrinaFields from './VitrinaFields';
 import { PLAZO_POR_DEFECTO, MAX_PLAZO } from '../../lib/vitrina';
 import { uploadImage } from '../../lib/uploadImage';
 import { IconoEtiqueta, IconoControles, IconoEstrella } from '../Iconos';
+import ImportarProducto from './ImportarProducto';
 
 const MAX_IMAGES = 6;
 
@@ -115,8 +116,29 @@ export default function ProductForm({ editingProduct, productos, categories, set
     try { await onSave(data, original); } finally { setSaving(false); }
   };
 
+  // Lo que trae el importador cae en los campos que ya existen, no en un estado aparte: a
+  // partir de aquí es un producto como cualquier otro y se edita igual.
+  //
+  // Solo rellena lo que VIENE. Si el suplidor no publicó el precio, el campo se queda vacío en
+  // vez de ponerse a cero: un cero en este catálogo significa "precio a consultar" y se
+  // publicaría como tal sin que nadie se diera cuenta.
+  const aplicarImportado = (p) => {
+    if (p.nombre) setName(p.nombre);
+    if (p.precioSugerido > 0) setPrice(String(p.precioSugerido));
+    if (p.descripcion) setDescription(p.descripcion);
+    if (p.garantia) setWarranty(p.garantia);
+    if ((p.fotos || []).length) { setImages(p.fotos.slice(0, MAX_IMAGES)); setPrimaryIdx(0); }
+    // La categoría solo si la tienda ya tiene una que se llame igual: inventar categorías
+    // desde fuera llenaría el menú de la vitrina con las del suplidor.
+    const propia = (categories || []).find((c) => String((c && c.name) || c).toLowerCase() === String(p.categoriaOrigen || '').toLowerCase());
+    if (propia) setCategory((propia && propia.name) || propia);
+  };
+
   return (
     <div className="product-form">
+      {!editingProduct && (
+        <ImportarProducto adminToken={adminToken} moneda={settings.currency} showToast={showToast} onImportado={aplicarImportado} />
+      )}
       <div className="form-section-title"><span className="section-icon"><IconoEtiqueta /></span><div><h3>Información del producto</h3><p>Completa los datos que verá el cliente.</p></div></div>
       <div className="field">
         <label htmlFor={`${uid}-photos`}>Fotos del producto</label>

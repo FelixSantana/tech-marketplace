@@ -45,6 +45,18 @@ module.exports = async function handler(req, res) {
 
   if (!kvConfigured()) return res.status(503).json({ error: 'DB_NOT_CONNECTED' });
   try {
+    // Importar un producto desde la pagina de un suplidor: /api/catalog?recurso=importar.
+    //
+    // Cuelga de aqui por lo mismo que las fotos: es material del catalogo y el plan tiene las
+    // funciones contadas. Y con el mismo require perezoso, para que un fallo suyo —sale a
+    // internet, que es lo mas fragil que hay— no pueda tumbar la lectura del catalogo, que es
+    // lo que pinta la tienda. Este si necesita la base, porque lee el margen de los ajustes.
+    if (req.query && req.query.recurso === 'importar') {
+      let cuerpo = req.body;
+      if (typeof cuerpo === 'string') { try { cuerpo = JSON.parse(cuerpo); } catch { cuerpo = {}; } }
+      try { return await require('./importar-handler.cjs')(req, res, cuerpo); }
+      catch (e) { console.error('importar error', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo importar el producto.' }); }
+    }
     // reservas viaja junto al catalogo para que la tienda muestre lo disponible, no el stock en
     // bodega. No se guarda dentro del catalogo: lo mantiene el manejador de ordenes.
     if (req.method === 'GET' && req.query && req.query.respaldos) {

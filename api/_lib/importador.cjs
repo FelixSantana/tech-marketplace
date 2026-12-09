@@ -1,0 +1,281 @@
+// Traer un producto desde la página de un suplidor, a partir de su URL.
+//
+// Aquí está SOLO lo que se puede comprobar sin red: qué suplidores se admiten, de dónde sale el
+// dato de cada uno, cómo se calcula el precio de venta y qué direcciones no se pueden pedir. La
+// parte que descarga vive en api/_handlers/importar-handler.cjs.
+//
+// NO GUARDA NADA. Devuelve un borrador que rellena el formulario de "Agregar"; el producto entra
+// al catálogo cuando el dueño pulsa Guardar, igual que si lo hubiera escrito. Un importador que
+// publica solo es un importador que publica solo sus errores.
+
+// --- Los suplidores admitidos ---
+//
+// Es una lista cerrada, y esa es la defensa principal: si el servidor descargara cualquier URL
+// que le pasen, se le podría pedir que leyera direcciones internas del propio Vercel —incluida
+// la de metadatos, que guarda credenciales—. Con lista cerrada, el único destino posible es una
+// tienda que ya decidimos nosotros.
+//
+// Cada uno dice además EN QUÉ MONEDA cotiza. No se adivina: una página que enseña "$7,231.25"
+// junto a un selector de USD/DOP/EUR no dice cuál está activa, y confundir las dos es publicar
+// una laptop a sesenta veces su precio.
+const SUPLIDORES = {
+  // Publica la API de WooCommerce, abierta y sin llave. Es el camino bueno: los datos llegan ya
+  // tipados —precio, moneda, SKU, fotos, garantía— y no dependen de cómo esté maquetada la
+  // página. Su HTML, de hecho, está detrás de Cloudflare y responde 403 a cualquier petición
+  // automática; da igual, porque por aquí no hace falta tocarlo.
+  'dataimport.com': {
+    nombre: 'Data Import',
+    estrategia: 'woocommerce',
+    moneda: 'DOP',
+    slugDesde: (ruta) => { const m = ruta.match(/\/tienda\/([^/]+)\/?$/); return m ? m[1] : ''; },
+    api: (slug, host) => `https://${host}/wp-json/wc/store/v1/products?slug=${encodeURIComponent(slug)}`,
+  },
+  // No tiene API ni datos de producto estructurados: su único bloque JSON-LD dice el nombre de
+  // la empresa y nada más. El precio sí es público y viene en el HTML que entrega el servidor,
+  // así que basta una petición normal, sin navegador.
+  //
+  // El precio se saca con un PATRÓN SOBRE EL HTML, y eso es frágil a propósito reconocido: el
+  // día que rediseñen la página, deja de encontrarlo. Por eso el que lo use tiene que tratar el
+  // "no lo encontré" como un resultado normal y nunca rellenar un cero. Ver precioPorPatron.
+  'tienda.omega.com.do': {
+    nombre: 'Omega Tech',
+    estrategia: 'html',
+    moneda: 'DOP',
+    // El título de OpenGraph llega como "OMEGA TECH S.A. - Samsung - GAMING MONITOR 24" CURVO".
+    // Lo primero sobra en el catálogo de otra tienda.
+    quitarDelNombre: /^\s*OMEGA TECH S\.A\.\s*-\s*/i,
+    // <div Class="price mb-sm"><div class="amount">$7,231.25</div>
+    // La C mayúscula de "Class" es de ellos; por eso el patrón no distingue mayúsculas.
+    precio: /class=["'][^"']*\bprice\b[^"']*["'][\s\S]{0,400}?class=["'][^"']*\bamount\b[^"']*["'][^>]*>\s*\$?\s*([\d.,]+)/i,
+  },
+};
+
+// Lo que la tienda aplica encima del costo. Vive en los ajustes; esto es solo el punto de
+// partida de una tienda que todavía no lo tocó.
+const AJUSTES_POR_DEFECTO = { margen: 40, redondeo: 50 };
+const MAX_MARGEN = 500;
+const MAX_FOTOS = 3;
+
+const limpio = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+const numero = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
+
+// --- Entidades y etiquetas ---
+//
+// Las descripciones llegan en HTML y los nombres con entidades: 22&#8243; es 22″. Meterlas tal
+// cual en el catálogo imprime la entidad cruda en la ficha y en el PDF de la cotización.
+const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…' };
+function decodificar(texto) {
+  return String(texto || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, n) => (ENTIDADES[n.toLowerCase()] !== undefined ? ENTIDADES[n.toLowerCase()] : m));
+}
+// Restos de atributos sueltos en medio del texto.
+//
+// No es paranoia: la descripción corta de un monitor en Data Import está guardada, en su propia
+// base, como `data-start="501&#8243;&gt;ta-end="588&#8243;&gt;Monitor Dahua…`. Alguien pegó
+// markup roto en su panel y ahí se quedó. Al descifrar las entidades eso sale a la ficha tal
+// cual, así que se limpia después de descifrar, cuando ya se ve lo que es.
+//
+// Son dos barridos, y el orden importa.
+//
+// El primero se queda con cualquier `palabra="algo>`, sea cual sea el nombre. Lo que lo hace
+// seguro es exigir el `>` final: eso solo pasa en markup roto. Hace falta genérico porque en el
+// caso real las comillas no cierran —el valor acaba en `″`, no en `"`— y entonces el siguiente
+// atributo queda descabezado (`ta-end="588″>`), con un nombre que ninguna lista puede prever.
+//
+// El segundo sí va con nombres conocidos, para los restos bien formados que no llevan `>`.
+// Ahí la lista cerrada es necesaria: quitar cualquier `palabra="algo"` se comería texto
+// legítimo de un producto.
+const ATRIBUTOS_ROTOS = /\b[a-z][a-z0-9-]*\s*=\s*["'][^"'>]*["']?\s*>/gi;
+const ATRIBUTOS_HUERFANOS = /\b(?:data-[a-z-]+|class|style|id|dir|lang|role|aria-[a-z-]+)\s*=\s*["'][^"']*["']/gi;
+
+// Se quitan primero los bloques que no son texto visible, porque si se borran solo las etiquetas
+// el contenido de un <script> acabaría dentro de la descripción del producto.
+function textoDeHtml(html) {
+  return decodificar(
+    String(html || '')
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<\/(p|div|li|br|tr|h\d)>/gi, '\n')
+      .replace(/<[^>]*>/g, ' '),
+  )
+    .replace(ATRIBUTOS_ROTOS, ' ')
+    .replace(ATRIBUTOS_HUERFANOS, ' ')
+    // Lo que deje el barrido: un nombre suelto con su `=`, o un `>` al empezar una línea.
+    .replace(/\b[a-z-]+=\s*(?=[\s>]|$)/gi, ' ')
+    .replace(/(^|\n)\s*>+\s*/g, '$1')
+    .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+}
+
+// --- Qué suplidor es, y qué hay que pedirle ---
+function suplidorDe(url) {
+  let u;
+  try { u = new URL(String(url || '')); } catch { return null; }
+  // Solo https. Un http: viaja en claro y además abre la puerta a redirecciones a sitios raros.
+  if (u.protocol !== 'https:') return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  const cfg = SUPLIDORES[host];
+  return cfg ? { host, ruta: u.pathname, cfg } : null;
+}
+
+// La dirección que hay que descargar: para WooCommerce no es la página, es su API.
+function destinoDe(url) {
+  const s = suplidorDe(url);
+  if (!s) return null;
+  if (s.cfg.estrategia !== 'woocommerce') return { url: `https://${s.host}${s.ruta}`, cfg: s.cfg, tipo: 'html' };
+  const slug = s.cfg.slugDesde(s.ruta);
+  if (!slug) return null;
+  return { url: s.cfg.api(slug, s.host), cfg: s.cfg, tipo: 'json' };
+}
+
+// --- Direcciones que no se pueden pedir ---
+//
+// Se comprueba la IP, no el nombre: un nombre de la lista puede resolver a una dirección interna
+// (y volver a resolverla en cada redirección es justo lo que se olvida). 169.254.169.254 es la
+// de metadatos de la nube, que es lo que se busca en un ataque de este tipo.
+function esDireccionPrivada(ip) {
+  const s = String(ip || '');
+  if (/^::1$|^fe80:|^fc|^fd/i.test(s)) return true;
+  const v4 = s.replace(/^::ffff:/i, '');
+  const p = v4.split('.').map(Number);
+  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = p;
+  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+    || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+}
+
+// --- El precio ---
+//
+// El costo del suplidor YA LLEVA EL ITBIS dentro, igual que los precios de este catálogo. Por
+// eso aquí no hay ni una cuenta de impuestos: se aplica el margen a un precio con impuesto y
+// sale un precio con impuesto. El desglose lo hace después la cotización o la factura, que es
+// donde toca (ver src/lib/cotizacion.js).
+//
+// Se redondea HACIA ARRIBA. Hacia abajo se vende por debajo del margen que se pidió, y 7,910
+// en una vitrina se lee peor que 7,950.
+function precioDeVenta(costo, ajustes) {
+  const c = numero(costo);
+  if (c <= 0) return 0;
+  const a = ajustesDeImportacion(ajustes);
+  const bruto = c * (1 + a.margen / 100);
+  if (a.redondeo <= 0) return Math.round(bruto * 100) / 100;
+  // En céntimos para que 7909.999999 no suba un escalón de más por el redondeo binario.
+  return Math.ceil(Math.round(bruto * 100) / (a.redondeo * 100)) * a.redondeo;
+}
+
+function ajustesDeImportacion(settings) {
+  const i = (settings && (settings.importacion || settings)) || {};
+  const margen = Number(i.margen);
+  const redondeo = Number(i.redondeo);
+  return {
+    margen: Number.isFinite(margen) && margen >= 0 && margen <= MAX_MARGEN ? margen : AJUSTES_POR_DEFECTO.margen,
+    redondeo: Number.isFinite(redondeo) && redondeo >= 0 && redondeo <= 1000 ? redondeo : AJUSTES_POR_DEFECTO.redondeo,
+  };
+}
+
+// --- De WooCommerce a un borrador ---
+//
+// El precio llega en la unidad menor: "830000" con currency_minor_unit 2 son 8,300.00, no
+// ochocientos treinta mil. Equivocarse en ese factor de 100 es el error que publica una laptop
+// a precio de cargador, así que el divisor se lee del propio dato y nunca se da por supuesto.
+function desdeWoo(datos, cfg, ajustes) {
+  const lista = Array.isArray(datos) ? datos : (datos ? [datos] : []);
+  const p = lista[0];
+  if (!p) return null;
+
+  const menor = Number(p.prices && p.prices.currency_minor_unit);
+  const divisor = Number.isInteger(menor) && menor >= 0 && menor <= 6 ? 10 ** menor : 100;
+  const crudo = Number(p.prices && (p.prices.price != null ? p.prices.price : p.prices.regular_price));
+  const costo = Number.isFinite(crudo) ? Math.round((crudo / divisor) * 100) / 100 : 0;
+  const moneda = limpio(p.prices && p.prices.currency_code, 8).toUpperCase() || cfg.moneda;
+
+  // La garantía viaja como un atributo cualquiera, y es la única de las dos tiendas que la da.
+  const garantia = ((p.attributes || []).find((a) => /garant/i.test(String(a && a.name || ''))) || {});
+  const avisos = [];
+  if (!costo) avisos.push('SIN_PRECIO');
+  if (moneda !== cfg.moneda) avisos.push('MONEDA_DISTINTA');
+
+  return {
+    nombre: decodificar(limpio(p.name, 160)),
+    // La descripción LARGA primero. La corta es un reclamo que muchos suplidores dejan vacío o
+    // a medio hacer —la del monitor Dahua está rota en su propia base—, mientras que la larga
+    // es el texto de verdad del producto. Y como de todas formas hay que reescribirla antes de
+    // publicarla, más material de partida es mejor que menos.
+    descripcion: (textoDeHtml(p.description) || textoDeHtml(p.short_description)).slice(0, 2000),
+    costo,
+    moneda,
+    precioSugerido: precioDeVenta(costo, ajustes),
+    sku: limpio(p.sku, 60),
+    garantia: limpio(((garantia.terms || [])[0] || {}).name, 60),
+    categoriaOrigen: limpio(((p.categories || [])[0] || {}).name, 60),
+    // El stock es el DEL SUPLIDOR, no el de esta tienda. Sirve para saber si se puede ofrecer
+    // por encargo, no para rellenar el almacén propio.
+    disponibleEnSuplidor: p.is_in_stock === true,
+    fotos: (p.images || []).map((i) => limpio(i && i.src, 500)).filter((s) => /^https:\/\//.test(s)).slice(0, MAX_FOTOS),
+    avisos,
+  };
+}
+
+// --- De una página HTML a un borrador ---
+//
+// Nombre, descripción y foto salen de OpenGraph, que es lo que cualquier tienda pone para que
+// WhatsApp enseñe la vista previa: está casi siempre y no depende del diseño. El precio no viene
+// ahí nunca, y por eso es lo único que se saca con un patrón sobre el HTML.
+function metaOpenGraph(html, propiedad) {
+  const re = new RegExp(`<meta[^>]*property=["']${propiedad}["'][^>]*content=["']([^"']*)["']`, 'i');
+  const alReves = new RegExp(`<meta[^>]*content=["']([^"']*)["'][^>]*property=["']${propiedad}["']`, 'i');
+  const m = html.match(re) || html.match(alReves);
+  return m ? decodificar(m[1]) : '';
+}
+
+// Devuelve 0 cuando no lo encuentra, y el que llama tiene que decirlo en pantalla. Un patrón que
+// dejó de casar porque rediseñaron la página no puede acabar en un producto de precio cero.
+function precioPorPatron(html, patron) {
+  if (!patron) return 0;
+  const m = String(html || '').match(patron);
+  if (!m) return 0;
+  // "7,231.25": la coma separa miles y el punto los decimales. Si alguna vez llega al revés,
+  // el patrón de ese suplidor es el que tiene que normalizarlo, no esto a ciegas.
+  const n = Number(String(m[1]).replace(/,/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function desdeHtml(html, cfg, ajustes) {
+  const h = String(html || '');
+  let nombre = metaOpenGraph(h, 'og:title');
+  if (cfg.quitarDelNombre) nombre = nombre.replace(cfg.quitarDelNombre, '');
+  const costo = precioPorPatron(h, cfg.precio);
+  const foto = metaOpenGraph(h, 'og:image');
+  const avisos = [];
+  if (!costo) avisos.push('SIN_PRECIO');
+  if (!nombre) avisos.push('SIN_NOMBRE');
+
+  return {
+    nombre: limpio(nombre, 160),
+    descripcion: limpio(metaOpenGraph(h, 'og:description'), 2000),
+    costo,
+    moneda: cfg.moneda,
+    precioSugerido: precioDeVenta(costo, ajustes),
+    sku: '',
+    garantia: '',
+    categoriaOrigen: '',
+    disponibleEnSuplidor: false,
+    fotos: /^https:\/\//.test(foto) ? [foto] : [],
+    avisos,
+  };
+}
+
+const MENSAJES_AVISO = {
+  SIN_PRECIO: 'No encontré el precio en esa página. Escríbelo tú.',
+  SIN_NOMBRE: 'No encontré el nombre. Escríbelo tú.',
+  MONEDA_DISTINTA: 'Ese suplidor cotizó en otra moneda de la habitual. Revisa la cifra.',
+  FOTOS_NO_COPIADAS: 'No pude copiar las fotos a tu almacén. Súbelas a mano.',
+};
+
+module.exports = {
+  SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO,
+  suplidorDe, destinoDe, esDireccionPrivada,
+  decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
+  ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,
+};
