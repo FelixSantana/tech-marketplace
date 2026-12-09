@@ -438,8 +438,11 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 :root[data-theme="dark"] .btn-cart-add:disabled{color:#9aa3b2}
 
 /* En el móvil las pestañas del panel medían 31px de alto y la ✕ 17×22. El dedo falla. 44px es
-   lo que recomienda Apple y lo que usa cualquiera que haya medido esto. */
-@media(max-width:760px){
+   lo que recomienda Apple y lo que usa cualquiera que haya medido esto.
+   Hasta 1023px, no hasta 760: una tableta se usa con el dedo igual que un teléfono, y es el
+   mismo ancho en el que las tablas pasan a ser fichas con botones de 40px. En una ventana de
+   ordenador de ese ancho lo único que pasa es que los botones salen un poco más grandes. */
+@media(max-width:1023px){
   .tab{min-height:44px;display:flex;align-items:center;justify-content:center}
   .icon-btn{width:40px;height:40px}
   .detail-close,.detail-share{width:40px;height:40px}
@@ -451,27 +454,24 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 .card-encargo::before{content:"";width:5px;height:5px;border-radius:50%;background:#2d8f6f;flex:0 0 auto}
 .detail-stock.encargo{background:color-mix(in srgb,#2d8f6f 12%,var(--bg-elev));color:var(--text);border-color:color-mix(in srgb,#2d8f6f 38%,var(--border))}
 
-/* ===== El panel de administración en un teléfono =====
-   Medido en un iPhone 13 (390px de ancho) antes de tocar nada:
-   · la fila de pestañas ocupaba 459px dentro de 318px, así que el panel ENTERO se desplazaba de
-     lado y las dos últimas pestañas —Métricas y Ajustes— quedaban fuera de la pantalla, sin
-     manera de llegar a ellas;
-   · las tablas medían entre 815px y 1023px en esos mismos 318px: para leer una fila había que
-     arrastrar de lado y de vuelta;
-   · los botones de cada fila medían 34px de alto y la ✕ de la búsqueda 22px.
-   Nada de esto se ve en un ordenador, que es donde se programó. */
-@media(max-width:760px){
-  /* 26px de margen a cada lado se comen 52px de los 390 que hay. El !important es para ganarle
-     al de admin-overrides.css, que lo puso sin pensar en pantallas estrechas. */
-  .admin-panel{padding:16px 13px 20px!important}
+/* ===== Las tablas del panel, hechas fichas, en teléfono Y en tableta =====
+   Medido en el navegador, con dos órdenes dentro, bajando el ancho de la ventana:
 
-  /* Las pestañas bajan de línea en vez de salirse: todas se ven, no hay que adivinar que hay
-     más a la derecha ni arrastrar para encontrarlas.
-     Cuatro por fila. Con tres caben igual, pero la fila de pestañas pasa de 100px a 148px y en
-     un teléfono eso es media pantalla gastada antes de ver nada. */
-  .tabs{flex-wrap:wrap}
-  .tab{flex:1 1 22%;min-width:0;padding:8px 6px;font-size:12px}
+     1024px → la tabla mide 936 y cabe; la fila, 113px de alto
+      980px → cabe; 115px
+      960px → cabe; 128px
+      940px → cabe; 141px
+      924px → cabe justo; 169px   ← aquí ya no se puede estrechar más
+      920px → se sale 4px          ← empieza el arrastre de lado
+      820px → se sale 104px        ← iPad Air en vertical
+      768px → se sale 156px        ← iPad de 9.7" en vertical
 
+   La tabla no baja de 836px, así que por debajo de 924px de ventana no hay manera: hay que
+   arrastrar de lado para leer una fila. Y entre 924 y 1024 cabe, pero a costa de partir cada
+   celda en cuatro líneas: la fila crece de 113px a 169px. Ni una cosa ni la otra sirve, así que
+   el corte de las fichas se pone en 1023px —cualquier tableta en vertical— y no en 760px, que
+   solo cubría el teléfono. Encima de 1024 la tabla cabe de sobra y se queda como está. */
+@media(max-width:1023px){
   /* Las tablas dejan de ser tablas y pasan a ser fichas, una por fila.
      Las tres —órdenes, cotizaciones y facturas— tienen las MISMAS siete columnas en el mismo
      orden, así que una sola regla las coloca a todas: arriba el número y el estado, debajo el
@@ -509,10 +509,43 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
   .status-select{min-height:38px}
 
   /* 22×22 no se acierta con el pulgar. Lo mismo el lápiz y la papelera de cada producto, que
-     medían 30×30 y están pegados el uno al otro: fallar ahí significa borrar en vez de editar. */
+     medían 30×30 y están pegados el uno al otro: fallar ahí significa borrar en vez de editar.
+     Va con las fichas y no con el teléfono: en una tableta se toca igual. */
   .search-clear{min-width:40px;min-height:40px}
   .prod-row .actions{gap:8px}
   .prod-row .actions button{width:40px;height:40px}
+}
+
+/* En una tableta en vertical sobran 300px para una sola columna de fichas: una ficha de 820px de
+   ancho con un nombre y una cifra dentro es un desperdicio de pantalla. Dos columnas en cuanto
+   quepan 330px cada una. En el teléfono la cuenta no da para dos y queda una, como estaba.
+   330 y no 360 porque con 360 el iPad de 9.7" (768px, 682 por dentro) se quedaba en una sola
+   columna por 48px. Una ficha de 336px se lee bien: en el teléfono mide 346. */
+@media(min-width:761px) and (max-width:1023px){
+  .orders-table tbody{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+  .orders-table tbody tr{align-content:start}
+}
+
+/* ===== El panel de administración en un teléfono =====
+   Medido en un iPhone 13 (390px de ancho) antes de tocar nada:
+   · la fila de pestañas ocupaba 459px dentro de 318px, así que el panel ENTERO se desplazaba de
+     lado y las dos últimas pestañas —Métricas y Ajustes— quedaban fuera de la pantalla, sin
+     manera de llegar a ellas;
+   · las tablas medían entre 815px y 1023px en esos mismos 318px (eso lo arregla el bloque de
+     arriba, que ahora cubre también la tableta);
+   · los botones de cada fila medían 34px de alto y la ✕ de la búsqueda 22px.
+   Nada de esto se ve en un ordenador, que es donde se programó. */
+@media(max-width:760px){
+  /* 26px de margen a cada lado se comen 52px de los 390 que hay. El !important es para ganarle
+     al de admin-overrides.css, que lo puso sin pensar en pantallas estrechas. */
+  .admin-panel{padding:16px 13px 20px!important}
+
+  /* Las pestañas bajan de línea en vez de salirse: todas se ven, no hay que adivinar que hay
+     más a la derecha ni arrastrar para encontrarlas.
+     Cuatro por fila. Con tres caben igual, pero la fila de pestañas pasa de 100px a 148px y en
+     un teléfono eso es media pantalla gastada antes de ver nada. */
+  .tabs{flex-wrap:wrap}
+  .tab{flex:1 1 22%;min-width:0;padding:8px 6px;font-size:12px}
 }
 
 /* Por debajo de 360px —el iPhone SE viejo y los Android pequeños— "Cotizaciones" ya no cabe en
