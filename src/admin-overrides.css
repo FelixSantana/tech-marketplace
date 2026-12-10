@@ -204,22 +204,55 @@
 
 /* --- Metricas --- */
 .metrics-panel{display:flex;flex-direction:column;gap:16px}
-.metrics-periodos{display:flex;gap:6px}
-.metrics-periodo{padding:8px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);font:500 12px/1 inherit;cursor:pointer}
-.metrics-periodo.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
-.funnel{display:flex;flex-direction:column;gap:11px;padding:16px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
-.funnel-paso{display:flex;flex-direction:column;gap:5px}
-.funnel-texto{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12.5px}
-.funnel-texto strong{font-size:14px}
-.funnel-texto small{color:var(--text-muted);font-weight:500}
-.funnel-barra{height:9px;border-radius:999px;background:var(--bg-elev);overflow:hidden}
-.funnel-barra>div{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
-.metrics-resumen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
-@media (max-width:620px){.metrics-resumen{grid-template-columns:1fr}}
-.metrics-serie{display:flex;align-items:flex-end;gap:3px;height:110px;padding:10px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface);overflow-x:auto}
-.serie-col{flex:1;min-width:8px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
-.serie-barra{width:100%;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--accent) 70%,var(--surface))}
-.serie-pedido{font:700 9px/1 var(--mono,monospace);color:var(--whatsapp)}
+/* Los tres periodos como un mando segmentado: una sola pieza con la opcion elegida hundida,
+   en vez de tres pastillas sueltas que competian con el boton morado del resto del panel. */
+.metrics-periodos{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
+.metrics-periodo{min-width:38px;padding:7px 11px;border:0;border-radius:8px;background:transparent;color:var(--text-muted);font:500 12px/1 inherit;white-space:nowrap;cursor:pointer}
+.metrics-periodo:hover{color:var(--text)}
+.metrics-periodo.active{background:var(--surface-2);color:var(--text);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+
+/* Embudo en fichas encadenadas. Manda la cifra: la barra se reduce a un hilo de 3px pegado al
+   borde de abajo. El degradado morado->turquesa se fue por decoracion pura, y porque era
+   identico en los cinco pasos: el color no distinguia lo que va bien de lo que se pierde. */
+.funnel{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.funnel-tile{flex:1 1 118px;min-width:118px;position:relative;overflow:hidden;padding:13px 13px 11px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.funnel-et{display:block;min-height:27px;font-size:10.5px;line-height:1.3;color:var(--text-muted)}
+.funnel-cifra{display:block;margin-top:7px;font-size:27px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.funnel-pie{display:block;margin-top:5px;font-size:10.5px;color:var(--text-muted)}
+.funnel-riel{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--surface-2)}
+.funnel-riel>i{display:block;height:100%;background:var(--accent)}
+.funnel-tile.vacio .funnel-cifra{color:var(--text-muted);opacity:.55}
+.funnel-flecha{flex:none;align-self:center;width:16px;text-align:center;color:var(--text-muted);font-size:13px}
+/* Apiladas en dos columnas las flechas apuntan a cualquier sitio menos al paso siguiente. */
+@media (max-width:620px){.funnel-flecha{display:none}.funnel-tile{flex:1 1 calc(50% - 4px);min-width:0}}
+
+/* Las tres cifras sueltas, recogidas en una sola tira: eran tres cajas grandes para tres
+   numeros de un digito. */
+.metrics-resumen{display:flex;flex-wrap:wrap;gap:8px 20px;padding:12px 15px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.metrics-resumen>div{display:flex;align-items:baseline;gap:7px;font-size:12px;color:var(--text-muted)}
+.metrics-resumen strong{font-size:16px;font-weight:700;line-height:1;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* Visitas por dia: area en SVG estirado + puntos y fechas en HTML colocados por porcentaje.
+   Ver el comentario de GraficoVisitas en MetricsPanel.jsx: dentro del SVG estirado un circulo
+   sale ovalado, asi que los puntos van fuera. */
+.metrics-serie-cab{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.metrics-serie-cab .subsection-title{margin:20px 0 10px}
+.metrics-serie-cab small{color:var(--text-muted);font-size:11px}
+.serie-area{position:relative;height:96px;padding:6px 7px 0}
+.serie-area svg{display:block;width:100%;height:100%}
+.serie-techo{stroke:var(--border);stroke-width:1;stroke-dasharray:3 4}
+.serie-linea{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.serie-puntos{position:absolute;inset:6px 7px 0;pointer-events:none}
+.serie-punto{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--bg);border:2px solid var(--accent);box-sizing:border-box}
+.serie-punto.con-pedido{border-color:var(--whatsapp);background:var(--whatsapp)}
+/* Franja invisible por dia, solo para que el `title` del dia salga al pasar por encima. */
+.serie-tapiz{position:absolute;inset:6px 7px 0;display:flex}
+.serie-tapiz>span{flex:1}
+.serie-fechas{position:relative;height:17px;margin:2px 7px 0;border-top:1px solid var(--border)}
+.serie-fechas>span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:var(--text-muted)}
+.serie-fechas>span.al-principio{left:0;transform:none}
+.serie-fechas>span.al-final{right:0;transform:none}
+@media (max-width:560px){.serie-area{height:78px}.serie-punto{width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-width:1.5px}}
 .vistas-lista{display:flex;flex-direction:column;gap:8px}
 .vistas-row{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:11px;align-items:center;font-size:12.5px}
 .vistas-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
