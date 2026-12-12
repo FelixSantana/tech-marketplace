@@ -11,7 +11,7 @@ const { put } = require('@vercel/blob');
 const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { buildPathname, blobConfigured, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES } = require('../_lib/upload-logic.cjs');
-const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, SUPLIDORES, MAX_FOTOS } = require('../_lib/importador.cjs');
+const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, SUPLIDORES, MAX_FOTOS } = require('../_lib/importador.cjs');
 const dns = require('node:dns').promises;
 
 const { CATALOG_KEY } = require('../_lib/claves.cjs');
@@ -62,7 +62,7 @@ async function traer(url, maxBytes) {
       actual = new URL(siguiente, actual).toString();
       continue;
     }
-    if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'SUPLIDOR_BLOQUEA' : 'RESPUESTA_INVALIDA');
+    if (!r.ok) throw new Error(fallaDeEstado(r.status));
 
     const declarado = Number(r.headers.get('content-length'));
     if (Number.isFinite(declarado) && declarado > maxBytes) throw new Error('DEMASIADO_GRANDE');
@@ -104,7 +104,8 @@ const MENSAJES = {
   URL_REQUERIDA: 'Pega la dirección del producto.',
   SUPLIDOR_NO_ADMITIDO: `Por ahora solo puedo leer de ${nombresDeSuplidores()}.`,
   NO_ENCONTRADO: 'Ese producto ya no está en la página del suplidor.',
-  SUPLIDOR_BLOQUEA: 'El suplidor rechazó la petición. Prueba de nuevo en un rato.',
+  SUPLIDOR_NIEGA: 'El suplidor no deja que un programa lea su página.',
+  SUPLIDOR_SATURADO: 'El suplidor recibió demasiadas peticiones seguidas. Prueba en unos minutos.',
   DESTINO_NO_PERMITIDO: 'Esa dirección no se puede consultar.',
   DESTINO_NO_RESUELVE: 'No encontré ese servidor.',
   DEMASIADO_GRANDE: 'La página del suplidor pesa demasiado.',
@@ -146,7 +147,17 @@ module.exports = async function importar(req, res, body) {
   } catch (e) {
     const clave = MENSAJES[e && e.message] ? e.message : 'RESPUESTA_INVALIDA';
     if (clave === 'RESPUESTA_INVALIDA') console.error('importar', url, e && e.message);
-    return res.status(clave === 'SUPLIDOR_BLOQUEA' ? 502 : 400).json({ error: clave, message: MENSAJES[clave] });
+    const nombre = destino.cfg.nombre;
+    // El "no te quiero" lleva instrucciones: es lo único que lo levanta, y no depende de
+    // nosotros. Sin esto el dueño se queda pulsando el botón pensando que es cosa del enlace.
+    if (clave === 'SUPLIDOR_NIEGA') {
+      return res.status(502).json({
+        error: clave,
+        message: `${nombre} está bloqueando las peticiones automáticas, así que no puedo leer esta página.`,
+        ayuda: `No es culpa del enlace: su servidor rechaza a cualquier programa que no tenga autorizado, y esperar no lo arregla. Pídele a ${nombre} que autorice el acceso a su API pública de productos. Mientras tanto, copia los datos a mano.`,
+      });
+    }
+    return res.status(clave === 'SUPLIDOR_SATURADO' ? 502 : 400).json({ error: clave, message: MENSAJES[clave] });
   }
 
   const origen = borrador.fotos;

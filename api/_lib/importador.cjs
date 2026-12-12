@@ -146,6 +146,19 @@ function destinoDe(url) {
   return { url: (s.cfg.api || apiPorDefecto)(slug, s.host), cfg: s.cfg, tipo: 'json' };
 }
 
+// --- Qué significa que el suplidor conteste mal ---
+//
+// Un 403 y un 429 NO son el mismo problema y no se arreglan igual, y meterlos en el mismo saco
+// fue un error que costó caro: Data Import puso una protección anti-bots (Imunify360) que
+// responde 403 a cualquier cliente que no esté en su lista, y el panel decía "prueba de nuevo
+// en un rato". Esperar no lo cura nunca. El 429 sí: ahí sí es "vas muy rápido".
+//
+// El 403 solo lo levanta el suplidor autorizándonos. Lo que NO se hace es disfrazar la petición
+// de navegador para colarse: ver el User-Agent en importar-handler.cjs. Si una tienda no quiere
+// que la lean así, se le pide permiso; no se le engaña.
+const FALLA_POR_ESTADO = { 401: 'SUPLIDOR_NIEGA', 403: 'SUPLIDOR_NIEGA', 429: 'SUPLIDOR_SATURADO' };
+const fallaDeEstado = (status) => FALLA_POR_ESTADO[Number(status)] || 'RESPUESTA_INVALIDA';
+
 // --- Direcciones que no se pueden pedir ---
 //
 // Se comprueba la IP, no el nombre: un nombre de la lista puede resolver a una dirección interna
@@ -293,7 +306,7 @@ const MENSAJES_AVISO = {
 
 module.exports = {
   SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO,
-  suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto,
+  suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto, fallaDeEstado,
   decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
   ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,
 };

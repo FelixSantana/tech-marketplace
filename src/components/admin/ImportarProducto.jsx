@@ -18,6 +18,7 @@ export default function ImportarProducto({ adminToken, moneda, onImportado, show
   const [url, setUrl] = useState('');
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState(null);
+  const [fallo, setFallo] = useState(null);
   const uid = useId();
 
   const importar = async () => {
@@ -25,6 +26,7 @@ export default function ImportarProducto({ adminToken, moneda, onImportado, show
     if (!limpia) return showToast('Pega la dirección del producto.');
     setCargando(true);
     setResultado(null);
+    setFallo(null);
     try {
       const r = await fetch(RUTA, {
         method: 'POST',
@@ -32,11 +34,20 @@ export default function ImportarProducto({ adminToken, moneda, onImportado, show
         body: JSON.stringify({ url: limpia }),
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(mensajeDeFallo(r, data, 'No se pudo importar el producto.'));
+      if (!r.ok) {
+        const mensaje = mensajeDeFallo(r, data, 'No se pudo importar el producto.');
+        // El aviso se queda en pantalla, no solo en el mensaje que se va a los segundos.
+        // Cuando el fallo no lo puede arreglar el dueño pulsando otra vez —el suplidor nos
+        // bloquea— hace falta que pueda LEERLO con calma y saber a quién reclamar.
+        setFallo({ mensaje, ayuda: typeof data.ayuda === 'string' ? data.ayuda : '' });
+        showToast(mensaje);
+        return;
+      }
       setResultado({ ...data, producto: data.producto || {} });
       onImportado(data.producto || {});
       showToast(`Datos traídos de ${data.suplidor}. Revisa y guarda.`);
     } catch (e) {
+      setFallo({ mensaje: e.message, ayuda: '' });
       showToast(e.message);
     } finally { setCargando(false); }
   };
@@ -68,6 +79,13 @@ export default function ImportarProducto({ adminToken, moneda, onImportado, show
           <IconoDescargar size={14} /> {cargando ? 'Trayendo…' : 'Traer datos'}
         </button>
       </div>
+
+      {fallo && (
+        <div className="importar-fallo" role="status">
+          <strong>{fallo.mensaje}</strong>
+          {fallo.ayuda && <p>{fallo.ayuda}</p>}
+        </div>
+      )}
 
       {p && (
         <div className="importar-resumen">

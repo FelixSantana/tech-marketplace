@@ -594,6 +594,11 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
    y deja el campo de la dirección en un sliver de diez pixeles. */
 .importar-fila .btn-primary{flex:0 0 auto;width:auto;margin-top:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 
+/* El fallo que no se arregla pulsando otra vez se queda a la vista, con la barra en el color
+   de peligro: el mensaje volante dura tres segundos y este hay que leerlo entero. */
+.importar-fallo{margin-top:12px;padding:11px 13px;border:1px solid var(--border);border-left:3px solid var(--danger);border-radius:0 11px 11px 0;background:var(--bg-elev)}
+.importar-fallo strong{display:block;font-size:12.5px}
+.importar-fallo p{margin:5px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.5}
 .importar-resumen{margin-top:13px;padding-top:12px;border-top:1px solid var(--border)}
 .importar-cifras{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;font-size:12.5px}
 .importar-cifras span{color:var(--text-muted);font-weight:600}

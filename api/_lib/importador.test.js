@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   suplidorDe, destinoDe, esDireccionPrivada, decodificar, textoDeHtml,
   metaOpenGraph, precioPorPatron, precioDeVenta, ajustesDeImportacion,
-  desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto,
+  desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto, fallaDeEstado,
 } = require('./importador.cjs');
 
 const AJUSTES = { importacion: { margen: 40, redondeo: 50 } };
@@ -270,5 +270,31 @@ describe('los valores por defecto de un suplidor de WooCommerce', () => {
     } finally {
       delete SUPLIDORES['prueba.example.com'];
     }
+  });
+});
+
+describe('fallaDeEstado', () => {
+  // La historia: Data Import puso Imunify360 y empezó a responder 403 al importador. El panel
+  // decía "prueba de nuevo en un rato", así que el dueño se quedó pulsando el botón. Un 403 no
+  // lo cura esperar; solo lo levanta el suplidor autorizándonos.
+  it('un 403 y un 401 son "no te quiero", no "vuelve luego"', () => {
+    expect(fallaDeEstado(403)).toBe('SUPLIDOR_NIEGA');
+    expect(fallaDeEstado(401)).toBe('SUPLIDOR_NIEGA');
+  });
+
+  it('un 429 sí es "vas muy rápido"', () => {
+    expect(fallaDeEstado(429)).toBe('SUPLIDOR_SATURADO');
+  });
+
+  it('cualquier otro fallo no se interpreta', () => {
+    for (const s of [400, 404, 410, 500, 502, 503]) expect(fallaDeEstado(s)).toBe('RESPUESTA_INVALIDA');
+  });
+
+  it('aguanta lo que no es un número', () => {
+    for (const s of [undefined, null, '', 'ay', NaN, {}]) expect(fallaDeEstado(s)).toBe('RESPUESTA_INVALIDA');
+  });
+
+  it('acepta el estado como texto, que es como llega de algunos clientes', () => {
+    expect(fallaDeEstado('403')).toBe('SUPLIDOR_NIEGA');
   });
 });
