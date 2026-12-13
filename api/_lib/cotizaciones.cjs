@@ -13,6 +13,8 @@ const MAX_GUARDADAS = 500;
 const MAX_LINEAS = 25;
 const MAX_DESCRIPCION = 160;
 const MAX_DETALLE = 120;
+const MAX_GARANTIA = 60;
+const MAX_SERIE = 60;
 const MAX_CANTIDAD = 9999;
 const MAX_NOTA = 700;
 const VALIDEZ_POR_DEFECTO = 30;
@@ -44,6 +46,14 @@ function limpiarLinea(linea) {
     precio: dinero(l.precio),
     itbis: Boolean(l.itbis),
   };
+  // La garantia va en su propio campo y no dentro de `detalle`: asi el panel puede restar
+  // fechas y decir cuanto le queda. El texto sigue siendo libre, porque es lo que se imprime.
+  const garantia = texto(l.garantia, MAX_GARANTIA);
+  // Un numero de serie por renglon: es lo que identifica el aparato cuando alguien vuelve con
+  // el a reclamar.
+  const serie = texto(l.serie, MAX_SERIE);
+  if (garantia) limpia.garantia = garantia;
+  if (serie) limpia.serie = serie;
   const productId = texto(l.productId, 100);
   const variantId = texto(l.variantId, 100);
   if (productId) limpia.productId = productId;
@@ -91,6 +101,10 @@ function camposDelCuerpo(body) {
     cliente: texto(b.cliente, 120),
     clienteDireccion: texto(b.clienteDireccion, 160),
     clienteTelefono: texto(b.clienteTelefono, 40).replace(/[^\d+\-() ]/g, ''),
+    // No se imprime en la cotizacion, pero viaja con ella: al convertirla en factura ahi si se
+    // imprime, y preguntarlo entonces seria preguntar dos veces lo mismo.
+    clienteRnc: texto(b.clienteRnc, 30).replace(/\D/g, ''),
+    clienteId: texto(b.clienteId, 60),
     vendedor: texto(b.vendedor, 80),
     validezDias: entero(b.validezDias, 1, MAX_VALIDEZ, VALIDEZ_POR_DEFECTO),
     condicionPago: texto(b.condicionPago, 120),
@@ -198,7 +212,7 @@ function lineasParaOrden(cotizacion) {
 
 module.exports = {
   lineasParaOrden, numeroDeCotizacion,
-  COTIZACIONES_KEY, MAX_GUARDADAS, MAX_LINEAS, MAX_NOTA, MAX_DETALLE, VALIDEZ_POR_DEFECTO, MAX_ITBIS, MONEDAS, ESTADOS,
+  COTIZACIONES_KEY, MAX_GUARDADAS, MAX_LINEAS, MAX_NOTA, MAX_DETALLE, MAX_GARANTIA, MAX_SERIE, VALIDEZ_POR_DEFECTO, MAX_ITBIS, MONEDAS, ESTADOS,
   limpiarLinea, lineasValidas, cuentasDe, totalDe, camposDelCuerpo,
   siguienteNumero, letraDeOrden, sufijoDelDia, crearCotizacion, actualizarCotizacion,
 };

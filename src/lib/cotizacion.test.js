@@ -5,7 +5,7 @@ import {
   cuentasDeCotizacion, numeroDeCotizacion, letraDeOrden,
   vencimientoDe, estaVencida, estadoVisible, ESTADOS,
   ajustesDeCotizacion, limpiarAjustesDeCotizacion, cotizacionNueva, datosDePapel,
-  MAX_LINEAS, MAX_NOTA, VALIDEZ_POR_DEFECTO,
+  MAX_LINEAS, MAX_NOTA, MAX_GARANTIA, MAX_SERIE, VALIDEZ_POR_DEFECTO,
 } from './cotizacion';
 
 const linea = (extra) => ({ descripcion: 'Laptop', cantidad: 1, precio: 1000, ...extra });
@@ -218,9 +218,24 @@ describe('la versión del servidor dice lo mismo', () => {
     expect(servidor.lineasValidas(lista).map((l) => l.descripcion)).toEqual(lineasValidas(lista).map((l) => l.descripcion));
   });
 
+  it('coinciden en la garantía y la serie del renglón', () => {
+    // La garantía es un campo propio y no texto dentro de `detalle`: de ella y de la fecha de la
+    // factura sale cuánto le queda. Si un lado la recortara distinto, el panel diría una fecha
+    // de vencimiento y lo guardado sería otra.
+    const casos = [
+      { descripcion: 'Laptop', garantia: ' 6 meses ', serie: ' SN-001 ' },
+      { descripcion: 'Laptop', garantia: 'x'.repeat(200), serie: 'y'.repeat(200) },
+      { descripcion: 'Cable', garantia: '', serie: '' },
+      { descripcion: 'Cable' },
+    ];
+    for (const c of casos) expect(servidor.limpiarLinea(c), JSON.stringify(c)).toEqual(limpiarLinea(c));
+  });
+
   it('coinciden en los topes y en los estados', () => {
     expect(servidor.MAX_LINEAS).toBe(MAX_LINEAS);
     expect(servidor.MAX_NOTA).toBe(MAX_NOTA);
+    expect(servidor.MAX_GARANTIA).toBe(MAX_GARANTIA);
+    expect(servidor.MAX_SERIE).toBe(MAX_SERIE);
     expect(servidor.VALIDEZ_POR_DEFECTO).toBe(VALIDEZ_POR_DEFECTO);
     expect(servidor.ESTADOS.slice().sort()).toEqual(ESTADOS.map((e) => e.valor).sort());
   });
@@ -240,7 +255,7 @@ describe('la versión del servidor dice lo mismo', () => {
   });
 
   it('coinciden en qué campos quedan guardados', () => {
-    const cuerpo = { fecha: '2026-07-29', cliente: 'Mini Sweet World', clienteTelefono: '809-555-0144', vendedor: 'Felix', validezDias: 30, nota: 'Nota', estado: 'enviada', lineas: [linea()] };
+    const cuerpo = { fecha: '2026-07-29', cliente: 'Mini Sweet World', clienteTelefono: '809-555-0144', clienteRnc: '1-31-12345-6', clienteId: 'c_1', vendedor: 'Felix', validezDias: 30, nota: 'Nota', estado: 'enviada', lineas: [linea()] };
     expect(servidor.camposDelCuerpo(cuerpo)).toEqual(limpiarCotizacion(cuerpo));
   });
 });

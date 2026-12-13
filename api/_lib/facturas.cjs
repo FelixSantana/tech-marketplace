@@ -91,6 +91,7 @@ function camposDelCuerpo(body) {
     clienteDireccion: texto(b.clienteDireccion, 160),
     clienteTelefono: texto(b.clienteTelefono, 40).replace(/[^\d+\-() ]/g, ''),
     clienteRnc: texto(b.clienteRnc, 30),
+    clienteId: texto(b.clienteId, 60),
     vendedor: texto(b.vendedor, 80),
     condicionPago: texto(b.condicionPago, 120),
     itbisPorciento,
@@ -149,10 +150,17 @@ function actualizarFactura(actual, body) {
 // Los renglones de una orden llevan el precio FINAL por unidad, que es lo que el cliente pagó.
 // La factura lo toma tal cual y desglosa el impuesto por dentro: el total tiene que coincidir
 // al céntimo con lo que ya se cobró, o el papel contradice al pedido.
-function desdeOrden(orden, ajustes) {
+function desdeOrden(orden, ajustes, productos) {
   const o = orden || {};
   const tasa = entero(ajustes && ajustes.itbisPorciento, 0, MAX_ITBIS, 0);
   const pago = o.pago || {};
+  // La garantía sale del catálogo, por el productId que la orden guardó. Un pedido de WhatsApp
+  // no la lleva —el cliente no la escribe—, pero el producto sí la tiene escrita, y sin esto la
+  // factura de una venta de la tienda saldría sin garantía ninguna y no habría forma de saber
+  // hasta cuándo responde. El número de serie no se puede adivinar: se escribe a mano al
+  // corregir la factura.
+  const porId = {};
+  for (const p of Array.isArray(productos) ? productos : []) if (p && p.id) porId[p.id] = p;
   return {
     fecha: hoyISO(),
     cliente: o.customerName,
@@ -176,6 +184,7 @@ function desdeOrden(orden, ajustes) {
       // Con tasa configurada, todo lleva impuesto salvo que se quite a mano después. Una orden
       // no guarda qué renglón iba exento, así que se parte de lo normal.
       itbis: tasa > 0,
+      ...(p.productId && porId[p.productId] && porId[p.productId].warranty ? { garantia: porId[p.productId].warranty } : {}),
       ...(p.productId ? { productId: p.productId } : {}),
       ...(p.variantId ? { variantId: p.variantId } : {}),
     })),
@@ -193,6 +202,10 @@ function desdeCotizacion(cotizacion) {
     cliente: c.cliente,
     clienteDireccion: c.clienteDireccion,
     clienteTelefono: c.clienteTelefono,
+    // El RNC y la ficha de la que salieron pasan de la cotización a la factura. Es el motivo de
+    // que la cotización los guarde aunque no los imprima.
+    clienteRnc: c.clienteRnc,
+    clienteId: c.clienteId,
     vendedor: c.vendedor,
     condicionPago: c.condicionPago,
     itbisPorciento: c.itbisPorciento,

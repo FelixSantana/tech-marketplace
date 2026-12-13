@@ -59,7 +59,7 @@ module.exports = async function facturas(req, res, body) {
       etiqueta: 'pedido',
       construir: async (orden) => {
         const catalogo = (await kvGet(CATALOG_KEY)) || {};
-        return desdeOrden(orden, (catalogo.settings || {}).cotizacion || {});
+        return desdeOrden(orden, (catalogo.settings || {}).cotizacion || {}, catalogo.products);
       },
     });
   }

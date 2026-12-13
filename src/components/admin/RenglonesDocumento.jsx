@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { nuevaLinea, cuentasDeLinea, MAX_LINEAS } from '../../lib/cotizacion';
+import { nuevaLinea, cuentasDeLinea, MAX_LINEAS, MAX_GARANTIA } from '../../lib/cotizacion';
 
 const money = (n, moneda = 'RD$') => `${moneda} ${Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -22,7 +22,11 @@ export default function RenglonesDocumento({ lineas, catalogo, moneda, tasaItbis
     if (varianteId && !variante) return;
     agregar({
       descripcion: variante ? `${p.name} · ${variante.label}` : p.name,
-      detalle: p.warranty ? `Garantía: ${p.warranty}` : '',
+      detalle: '',
+      // La garantia del producto entra como DATO del renglon, no metida en la linea de detalle
+      // como estaba antes. Se sigue imprimiendo igual; la diferencia es que ahora se le pueden
+      // restar fechas y decir cuanto le queda.
+      ...(p.warranty ? { garantia: p.warranty } : {}),
       cantidad: 1,
       itbis: tasaItbis > 0,
       // El precio se COPIA. Si mañana sube, esta cotizacion sigue diciendo lo que se prometio.
@@ -35,6 +39,8 @@ export default function RenglonesDocumento({ lineas, catalogo, moneda, tasaItbis
     if (i !== indice) return l;
     if (campo === 'descripcion') return { ...l, descripcion: valor };
     if (campo === 'detalle') return { ...l, detalle: valor };
+    if (campo === 'garantia') return { ...l, garantia: valor };
+    if (campo === 'serie') return { ...l, serie: valor };
     if (campo === 'itbis') return { ...l, itbis: valor };
     if (campo === 'cantidad') return { ...l, cantidad: Math.max(1, Math.floor(Number(valor) || 1)) };
     return { ...l, precio: Math.max(0, Number(valor) || 0) };
@@ -74,7 +80,14 @@ export default function RenglonesDocumento({ lineas, catalogo, moneda, tasaItbis
                 "Garantía 6 meses". Es la condicion que convierte un precio suelto en algo que
                 el cliente entiende, y por eso tiene sitio propio y no se mete en el nombre. */}
             <label className="linea-detalle" htmlFor={`${uid}-${i}-detalle`}>Detalle (sale en letra pequeña debajo)
-              <input id={`${uid}-${i}-detalle`} value={linea.detalle || ''} placeholder="Plazo: 1 año (12 meses), garantía, qué incluye…" onChange={(e) => cambiar(i, 'detalle', e.target.value)} />
+              <input id={`${uid}-${i}-detalle`} value={linea.detalle || ''} placeholder="Plazo de entrega, qué incluye…" onChange={(e) => cambiar(i, 'detalle', e.target.value)} />
+            </label>
+            {/* La garantia va aparte del detalle porque es lo unico de aqui que se puede contar:
+                de este texto y de la fecha de la factura sale cuanto le queda. El numero de
+                serie no se pide aqui —en una cotizacion todavia no hay un aparato con numero—,
+                se escribe al corregir la factura. */}
+            <label className="linea-garantia" htmlFor={`${uid}-${i}-gar`}>Garantía
+              <input id={`${uid}-${i}-gar`} value={linea.garantia || ''} maxLength={MAX_GARANTIA} placeholder="6 meses, 1 año, Sin garantía…" onChange={(e) => cambiar(i, 'garantia', e.target.value)} />
             </label>
             {tasaItbis > 0 && (
               <label className="linea-itbis" htmlFor={`${uid}-${i}-itbis`}>

@@ -20,6 +20,8 @@ const entero = (v, min, max, porDefecto) => { const n = Math.floor(Number(v)); r
 export const MAX_LINEAS = 25;
 export const MAX_DESCRIPCION = 160;
 export const MAX_DETALLE = 120;
+export const MAX_GARANTIA = 60;
+export const MAX_SERIE = 60;
 export const MAX_CANTIDAD = 9999;
 export const MAX_NOTA = 700;
 export const VALIDEZ_POR_DEFECTO = 30;
@@ -63,6 +65,18 @@ export function limpiarLinea(linea) {
     precio: dinero(l.precio),
     itbis: Boolean(l.itbis),
   };
+  // La garantia, como DATO y no dentro de `detalle`.
+  //
+  // Antes se metia en la linea gris ("Garantia: 6 meses") y ahi se quedaba: era texto suelto en
+  // medio de una frase, asi que nadie podia restar fechas y decir cuanto le queda. Ahora va en
+  // su propio campo, se sigue imprimiendo igual, y encima se puede calcular. El texto sigue
+  // siendo libre —"6 meses", "1 año", "Sin garantia"—: lo que se escriba es lo que se imprime.
+  const garantia = texto(l.garantia, MAX_GARANTIA);
+  // El numero de serie, uno por renglon. Es lo que de verdad identifica el aparato cuando
+  // alguien vuelve con el a reclamar; sin el, dos laptops iguales son la misma garantia.
+  const serie = texto(l.serie, MAX_SERIE);
+  if (garantia) limpia.garantia = garantia;
+  if (serie) limpia.serie = serie;
   // De donde salio, cuando salio del catalogo. No se usa para releer el precio —ver arriba—,
   // solo para saber a que producto apuntaba si algun dia esto se convierte en una orden.
   const productId = texto(l.productId, 100);
@@ -179,6 +193,14 @@ export function limpiarCotizacion(cotizacion) {
     // "Republica Dominicana".
     clienteDireccion: texto(c.clienteDireccion, 160),
     clienteTelefono: texto(c.clienteTelefono, 40).replace(/[^\d+\-() ]/g, ''),
+    // El RNC no se imprime en la cotizacion, pero se guarda: cuando esa cotizacion se convierte
+    // en factura, ahi si se imprime, y volver a preguntarlo entonces es preguntar dos veces lo
+    // mismo.
+    clienteRnc: texto(c.clienteRnc, 30).replace(/\D/g, ''),
+    // De que ficha de la agenda salieron estos datos. Solo para saberlo: el papel se pinta con
+    // lo que lleva copiado dentro, nunca releyendo la ficha, que para entonces puede decir otra
+    // direccion.
+    clienteId: texto(c.clienteId, 60),
     vendedor: texto(c.vendedor, 80),
     validezDias: entero(c.validezDias, 1, MAX_VALIDEZ, VALIDEZ_POR_DEFECTO),
     condicionPago: texto(c.condicionPago, 120),
@@ -261,6 +283,8 @@ export function cotizacionNueva(settings) {
     cliente: '',
     clienteDireccion: '',
     clienteTelefono: '',
+    clienteRnc: '',
+    clienteId: '',
     vendedor: base.vendedor,
     validezDias: base.validezDias,
     condicionPago: base.condicionPago,

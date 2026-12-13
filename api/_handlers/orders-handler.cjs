@@ -49,7 +49,8 @@ module.exports = async function handler(req, res) {
     const recurso = (req.query && req.query.recurso) || '';
     const esCotizacion = recurso === 'cotizaciones';
     const esFactura = recurso === 'facturas';
-    const isPublicCreate = !esCotizacion && !esFactura && req.method === 'POST' && body.source === 'whatsapp_checkout';
+    const esCliente = recurso === 'clientes';
+    const isPublicCreate = !esCotizacion && !esFactura && !esCliente && req.method === 'POST' && body.source === 'whatsapp_checkout';
     if (isPublicCreate) { if (!(await rateLimitPublic(req))) return res.status(429).json({ error: 'RATE_LIMIT', message: 'Demasiados pedidos. Intenta nuevamente en un minuto.' }); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2 || phone.length < 8) return res.status(400).json({ error: 'INVALID_CUSTOMER', message: 'Nombre y WhatsApp son obligatorios.' }); const catalog = await getCatalog(); const orders = (await kvGet(ORDERS_KEY)) || []; const items = buildPublicItems(body.products, catalog, reservasDeOrdenes(orders)); const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0); const entrega = resolverEntrega(catalog.settings, body, subtotal); const cupon = resolverCupon(catalog.settings, body.cupon, subtotal); const order = makeOrder({ ...body, customerName, phone }, items, 'whatsapp_checkout', entrega, cupon); orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); try { await kvSet(METRICAS_KEY, registrarEvento((await kvGet(METRICAS_KEY)) || metricasVacias(), 'pedido')); } catch (e) { console.error('metricas pedido', e); } try { await avisarDelPedido(order, catalog, req); } catch (e) { console.error('aviso de pedido', e); } return res.status(201).json({ ok: true, order: { id: order.id, total: order.total, status: order.status } }); }
     const auth = await requireAdmin(req); if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     // El modulo de cotizaciones se carga AQUI y no arriba, por la misma razon que push-envio:
@@ -63,6 +64,12 @@ module.exports = async function handler(req, res) {
     if (esFactura) {
       try { return await require('./facturas-handler.cjs')(req, res, body); }
       catch (e) { console.error('facturas error', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo procesar la factura.' }); }
+    }
+    // Los clientes, por lo mismo y con el mismo cuidado: es una agenda, y que se caiga no puede
+    // llevarse por delante la creacion de pedidos.
+    if (esCliente) {
+      try { return await require('./clientes-handler.cjs')(req, res, body); }
+      catch (e) { console.error('clientes error', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo procesar el cliente.' }); }
     }
     const orders = (await kvGet(ORDERS_KEY)) || [];
     // El panel de Ajustes solo quiere saber cuanto se uso cada cupon: se le manda el conteo, no

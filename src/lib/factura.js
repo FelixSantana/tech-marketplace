@@ -102,6 +102,9 @@ export function limpiarFactura(factura) {
     clienteDireccion: texto(f.clienteDireccion, 160),
     clienteTelefono: texto(f.clienteTelefono, 40).replace(/[^\d+\-() ]/g, ''),
     clienteRnc: texto(f.clienteRnc, 30),
+    // De qué ficha de la agenda salieron estos datos. La factura se imprime con lo que lleva
+    // copiado dentro; esto solo sirve para saber de quién es y para listar sus garantías.
+    clienteId: texto(f.clienteId, 60),
     vendedor: texto(f.vendedor, 80),
     condicionPago: texto(f.condicionPago, 120),
     itbisPorciento,
@@ -155,6 +158,7 @@ export function facturaNueva(settings) {
     clienteDireccion: '',
     clienteTelefono: '',
     clienteRnc: '',
+    clienteId: '',
     vendedor: base.vendedor,
     condicionPago: base.condicionPago,
     itbisPorciento: base.itbisPorciento,

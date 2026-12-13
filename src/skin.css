@@ -524,6 +524,12 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 @media(min-width:761px) and (max-width:1023px){
   .orders-table tbody{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
   .orders-table tbody tr{align-content:start}
+  /* Las pestañas también bajan de línea aquí. En una tableta en vertical las nueve en una sola
+     fila no caben —medido: 715px dentro de 680— y "Ajustes" se salía cortado por la derecha,
+     sin nada que indicara que seguía habiendo pestañas. En el teléfono esto ya estaba resuelto
+     y en el escritorio caben de sobra; era justo la tableta la que se quedaba en medio. */
+  .tabs{flex-wrap:wrap}
+  .tab{flex:1 1 18%;min-width:0;padding:8px 6px}
 }
 
 /* ===== El panel de administración en un teléfono =====
@@ -542,16 +548,12 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 
   /* Las pestañas bajan de línea en vez de salirse: todas se ven, no hay que adivinar que hay
      más a la derecha ni arrastrar para encontrarlas.
-     Cuatro por fila. Con tres caben igual, pero la fila de pestañas pasa de 100px a 148px y en
-     un teléfono eso es media pantalla gastada antes de ver nada. */
+     Tres por fila. Con siete pestañas iban de cuatro, porque de tres la fila pasaba de 100px a
+     148px y en un teléfono eso es media pantalla gastada antes de ver nada. Con nueve esa
+     cuenta se dio la vuelta: de cuatro salen tres filas igual (4+4+1, con "Ajustes" sola en
+     medio de la última) y de tres salen tres cuadradas. Misma altura, mejor repartidas. */
   .tabs{flex-wrap:wrap}
-  .tab{flex:1 1 22%;min-width:0;padding:8px 6px;font-size:12px}
-}
-
-/* Por debajo de 360px —el iPhone SE viejo y los Android pequeños— "Cotizaciones" ya no cabe en
-   una cuarta parte de la fila y se corta. Ahí bajan a tres por fila. */
-@media(max-width:359px){
-  .tab{flex:1 1 28%}
+  .tab{flex:1 1 28%;min-width:0;padding:8px 6px;font-size:12px}
 }
 
 /* El icono iba pegado al texto: "[doc]Facturar". El espacio que hay en el JSX se pierde porque
@@ -643,4 +645,90 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
   .suplidor-datos{flex:1 0 100%}
   .suplidor-fila select{flex:1}
   .suplidor-acciones .btn-primary,.suplidor-acciones .btn-secondary{flex:1 0 100%;justify-content:center;min-height:44px}
+}
+
+/* --- Clientes --- */
+
+/* El aviso de posible repetido. No es un error: se puede guardar igual, y por eso lleva el
+   color de atención y no el de peligro. */
+.cliente-aviso{margin:13px 0 0;padding:11px 13px;border:1px solid var(--border);border-left:3px solid #e0a44a;border-radius:0 12px 12px 0;background:var(--bg-elev)}
+.cliente-aviso strong{display:block;font-size:12.5px}
+.cliente-aviso ul{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.cliente-aviso li{font-size:11.5px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cliente-aviso small{display:block;margin-top:7px;font-size:11px;color:var(--text-muted)}
+
+/* El selector que va encima de los campos del documento. Va en una caja aparte porque no es un
+   campo del papel: es de dónde se sacan los campos del papel. */
+.selector-cliente{margin:4px 0 14px;padding:12px 13px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.selector-cliente-barra{display:flex;align-items:flex-end;gap:10px}
+.selector-cliente-buscar{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.selector-cliente-buscar>span{color:var(--text-muted);font-size:11.5px}
+/* Fuera de un .field no hereda nada, igual que los selects de los suplidores. */
+.selector-cliente-buscar input{width:100%;margin:0;padding:10px 11px;font:inherit;font-size:13px;color:var(--text);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;outline:none}
+.selector-cliente-buscar input:focus{border-color:var(--accent)}
+.selector-cliente-barra>button{flex:0 0 auto;width:auto;margin-top:0;min-height:42px}
+.selector-cliente .hint{margin:9px 0 0}
+.selector-cliente-elegido{margin:9px 0 0;font-size:11.5px;color:var(--text-muted)}
+.selector-cliente-lista{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:232px;overflow:auto}
+.selector-cliente-lista button{display:flex;flex-direction:column;gap:2px;width:100%;margin:0;padding:9px 11px;text-align:left;font:inherit;color:var(--text);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.selector-cliente-lista button:hover{border-color:var(--accent);background:var(--surface-2)}
+.selector-cliente-lista strong{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selector-cliente-lista small{font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selector-cliente-nuevo .subsection-title{margin-top:0}
+
+@media(max-width:760px){
+  /* En el teléfono el botón de «Cliente nuevo» no cabe al lado del buscador sin dejarlo en
+     cuatro letras: se baja debajo y ocupa el ancho. */
+  .selector-cliente-barra{flex-direction:column;align-items:stretch}
+  .selector-cliente-barra>button{width:100%;justify-content:center;min-height:44px}
+}
+
+/* --- Garantías --- */
+
+.garantias-factura .hint{margin:-6px 0 12px}
+.garantia-filas{display:flex;flex-direction:column;gap:8px}
+.garantia-fila{display:grid;grid-template-columns:minmax(150px,1fr) minmax(120px,160px) minmax(120px,170px) minmax(140px,190px);gap:9px;align-items:end;padding:10px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
+/* Las etiquetas y los campos de esta fila van fuera de un .field y de un .form-grid, así que no
+   heredan nada: sin esto el input sale con su ancho por defecto del navegador —unos 177px—, que
+   es más que su columna, y la fila se desborda. Es la misma trampa que ya cazó una prueba con
+   los <select> de los suplidores, vista esta vez por el chequeo de desbordes del navegador. */
+.garantia-fila label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:10.5px;font-weight:700}
+.garantia-fila input{width:100%;min-width:0;padding:9px 10px;font:inherit;font-size:12.5px;color:var(--text);background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;outline:none}
+.garantia-fila input:focus{border-color:var(--accent)}
+.garantia-que{min-width:0;display:flex;flex-direction:column;gap:2px;padding-bottom:9px}
+.garantia-que strong{font-size:12.5px;line-height:1.35}
+.garantia-que small{font-size:11px;color:var(--text-muted)}
+/* El estado va en su propia columna y no dentro del campo: es el resultado de la cuenta, no
+   algo que se escriba, y mezclarlos invita a intentar corregirlo ahí. */
+.garantia-estado{display:flex;flex-direction:column;gap:2px;padding-bottom:9px}
+.garantia-estado span{font-size:11.5px;font-weight:700}
+.garantia-estado small{font-size:11px;color:var(--text-muted);line-height:1.35}
+.garantia-vigente span{color:#1f8a4c}
+.garantia-por-vencer span{color:#b26a00}
+.garantia-vencida span{color:var(--danger)}
+.garantia-perpetua span{color:var(--accent-2)}
+.garantia-sin span,.garantia-desconocida span{color:var(--text-muted)}
+:root[data-theme="dark"] .garantia-vigente span{color:#4ec97e}
+:root[data-theme="dark"] .garantia-por-vencer span{color:#e0a44a}
+
+/* La pantalla de Garantías: una tarjeta por renglón facturado. Una tabla no servía porque lo
+   que se busca aquí es un aparato concreto, y la serie y el estado tienen que leerse juntos. */
+.garantia-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.garantia-tarjeta{display:flex;flex-direction:column;gap:5px;padding:12px 13px;border:1px solid var(--border);border-left:3px solid var(--border);border-radius:0 12px 12px 0;background:var(--surface)}
+.garantia-tarjeta.garantia-vigente{border-left-color:#1f8a4c}
+.garantia-tarjeta.garantia-por-vencer{border-left-color:#e0a44a}
+.garantia-tarjeta.garantia-vencida{border-left-color:var(--danger)}
+.garantia-tarjeta.garantia-perpetua{border-left-color:var(--accent-2)}
+.garantia-tarjeta>strong{font-size:13px;line-height:1.35}
+.garantia-tarjeta .garantia-serie{font-size:11.5px;color:var(--accent-2);word-break:break-all}
+.garantia-tarjeta .garantia-quien{font-size:11.5px;color:var(--text-muted)}
+.garantia-tarjeta .garantia-cuando{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;margin-top:2px}
+.garantia-tarjeta .garantia-cuando span{font-size:11.5px;font-weight:700}
+.garantia-tarjeta .garantia-cuando small{font-size:11px;color:var(--text-muted)}
+
+@media(max-width:760px){
+  /* Cuatro columnas no caben en un teléfono: el nombre se apila encima y los tres campos
+     debajo, en vez de recortar la descripción a dos palabras. */
+  .garantia-fila{grid-template-columns:1fr 1fr}
+  .garantia-que,.garantia-estado{grid-column:1/-1;padding-bottom:0}
 }

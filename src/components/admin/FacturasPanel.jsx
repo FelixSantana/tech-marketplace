@@ -6,6 +6,8 @@ import {
 } from '../../lib/factura';
 import { pdfDeFactura, descargarArchivo, abrirEnPestana } from '../../lib/facturaPdf';
 import { ajustesDeEnvio } from '../../lib/envio';
+import SelectorDeCliente from './SelectorDeCliente';
+import GarantiasDeFactura from './GarantiasDeFactura';
 import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=facturas';
@@ -114,11 +116,15 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
     setEditando(f.id);
     setForm({
       cliente: f.cliente || '', clienteDireccion: f.clienteDireccion || '', clienteTelefono: f.clienteTelefono || '',
-      clienteRnc: f.clienteRnc || '', fecha: f.fecha || '', vendedor: f.vendedor || '',
+      clienteRnc: f.clienteRnc || '', clienteId: f.clienteId || '', fecha: f.fecha || '', vendedor: f.vendedor || '',
       condicionPago: f.condicionPago || '', metodoPago: f.metodoPago || '', referenciaPago: f.referenciaPago || '',
       estadoPago: f.estadoPago || 'pendiente', nota: f.nota || '',
       descuento: Number(f.descuento || 0), envio: Number(f.envio || 0),
       abonos: (f.abonos || []).map((a) => ({ ...a })),
+      // Los renglones entran en el formulario SOLO para poder escribirles la garantía y el
+      // número de serie. Lo que se vendió y a qué precio no se toca aquí: eso lo fija el pedido
+      // o el presupuesto del que salió la factura.
+      lineas: (f.lineas || []).map((l) => ({ ...l })),
     });
     setNuevoAbono({ ...ABONO_EN_BLANCO, fecha: hoyISO() });
   };
@@ -172,6 +178,9 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
           </div>
           <button className="icon-btn" aria-label="Cerrar" onClick={cerrar}>✕</button>
         </div>
+        {/* Una factura que salió de un pedido de WhatsApp trae el nombre tal como lo escribió el
+            cliente. Traerlo de la agenda es lo que le pone el RNC, que es lo que la DGII pide. */}
+        <SelectorDeCliente adminToken={adminToken} showToast={showToast} clienteId={form.clienteId} onElegir={(datos) => setForm({ ...form, ...datos })} />
         <div className="form-grid">
           <label htmlFor={`${uid}-cliente`}>Cliente<input id={`${uid}-cliente`} value={form.cliente} onChange={(e) => setForm({ ...form, cliente: e.target.value })} /></label>
           <label htmlFor={`${uid}-rnc`}>RNC del cliente<input id={`${uid}-rnc`} value={form.clienteRnc} placeholder="Opcional" onChange={(e) => setForm({ ...form, clienteRnc: e.target.value })} /></label>
@@ -198,6 +207,7 @@ export default function FacturasPanel({ adminToken, settings, showToast }) {
           <label htmlFor={`${uid}-desc`}>Descuento<input id={`${uid}-desc`} type="number" min="0" step="0.01" value={form.descuento} onChange={(e) => setForm({ ...form, descuento: e.target.value })} /></label>
           <label htmlFor={`${uid}-nota`}>Nota<textarea id={`${uid}-nota`} rows={3} maxLength={MAX_NOTA} value={form.nota} onChange={(e) => setForm({ ...form, nota: e.target.value })} /></label>
         </div>
+        <GarantiasDeFactura lineas={form.lineas} fecha={form.fecha} onChange={(lineas) => setForm({ ...form, lineas })} />
         {/* Los abonos: lo que el cliente ha ido entregando a cuenta de esta factura.
             No se editan, se agregan y se quitan. Un abono es un hecho —entró este dinero este
             día—, y poder reescribirle el monto a uno ya apuntado convierte el historial de

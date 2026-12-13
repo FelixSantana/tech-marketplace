@@ -403,6 +403,7 @@
    misma tarjeta, no en columnas nuevas: con seis campos en linea no cabe nada legible en un
    telefono. */
 .order-product-line .linea-detalle{grid-column:1/-1;margin-top:2px}
+.order-product-line .linea-garantia{grid-column:1/-1;margin-top:2px}
 .order-product-line .linea-itbis{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px;font-weight:600;color:var(--text-muted)}
 .order-product-line .linea-itbis input{width:16px;height:16px;flex:0 0 auto;accent-color:var(--accent)}
 /* Una casilla con su texto al lado, dentro de un formulario cuyos campos son etiqueta encima

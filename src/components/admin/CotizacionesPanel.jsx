@@ -7,6 +7,7 @@ import {
 } from '../../lib/cotizacion';
 import { pdfDeCotizacion, descargarArchivo, abrirEnPestana } from '../../lib/cotizacionPdf';
 import RenglonesDocumento from './RenglonesDocumento';
+import SelectorDeCliente from './SelectorDeCliente';
 import { mensajeDeFallo } from '../../lib/errorApi';
 
 const RUTA = '/api/orders?recurso=cotizaciones';
@@ -53,7 +54,8 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
     setEditando(c.id);
     setForm({
       fecha: c.fecha || hoy, cliente: c.cliente || '', clienteDireccion: c.clienteDireccion || '',
-      clienteTelefono: c.clienteTelefono || '', vendedor: c.vendedor || '',
+      clienteTelefono: c.clienteTelefono || '', clienteRnc: c.clienteRnc || '', clienteId: c.clienteId || '',
+      vendedor: c.vendedor || '',
       validezDias: c.validezDias || 30, condicionPago: c.condicionPago || '',
       itbisPorciento: Number(c.itbisPorciento) || 0, itbisIncluido: c.itbisIncluido !== false, moneda: c.moneda || '',
       nota: c.nota || '', estado: c.estado || 'borrador',
@@ -180,10 +182,15 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
           </div>
           <button className="icon-btn" aria-label="Cerrar" onClick={cerrar}>✕</button>
         </div>
+        {/* Elegir al cliente rellena los campos de abajo, que siguen siendo editables: te ahorra
+            teclearlo, no te ata a su ficha. */}
+        <SelectorDeCliente adminToken={adminToken} showToast={showToast} clienteId={form.clienteId} onElegir={(datos) => setForm({ ...form, ...datos })} />
         <div className="form-grid">
           <label htmlFor={`${uid}-cliente`}>Cliente<input id={`${uid}-cliente`} value={form.cliente} placeholder="Nombre o razón social" onChange={(e) => setForm({ ...form, cliente: e.target.value })} /></label>
           <label htmlFor={`${uid}-cdir`}>Dirección o país del cliente<input id={`${uid}-cdir`} value={form.clienteDireccion} placeholder="República Dominicana" onChange={(e) => setForm({ ...form, clienteDireccion: e.target.value })} /></label>
           <label htmlFor={`${uid}-tel`}>Teléfono del cliente<input id={`${uid}-tel`} value={form.clienteTelefono} inputMode="tel" placeholder="Opcional" onChange={(e) => setForm({ ...form, clienteTelefono: e.target.value })} /></label>
+          {/* No sale impreso en la cotización; se guarda para la factura, donde sí sale. */}
+          <label htmlFor={`${uid}-rnc`}>RNC o cédula<input id={`${uid}-rnc`} value={form.clienteRnc || ''} inputMode="numeric" placeholder="Para cuando se facture" onChange={(e) => setForm({ ...form, clienteRnc: e.target.value })} /></label>
           <label htmlFor={`${uid}-vendedor`}>Vendedor<input id={`${uid}-vendedor`} value={form.vendedor} placeholder="Quién firma" onChange={(e) => setForm({ ...form, vendedor: e.target.value })} /></label>
           <label htmlFor={`${uid}-fecha`}>Fecha<input id={`${uid}-fecha`} type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} /></label>
           <label htmlFor={`${uid}-validez`}>Válida por (días)<input id={`${uid}-validez`} type="number" min="1" max="365" value={form.validezDias} onChange={(e) => setForm({ ...form, validezDias: Math.max(1, Math.floor(Number(e.target.value) || 1)) })} /></label>

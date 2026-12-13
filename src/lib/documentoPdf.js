@@ -256,13 +256,23 @@ function cabeceraDeTabla(doc, y, barra, tintaBarra) {
   return y + ALTO_CABECERA;
 }
 
+// La linea pequeña gris de debajo del concepto. Antes era solo `detalle`, con la garantia metida
+// dentro como texto ("Garantia: 6 meses"); ahora la garantia y la serie son campos propios y se
+// arman aqui. El papel sale igual que siempre: lo que cambio es que ahora se les pueden restar
+// fechas, no lo que se imprime.
+export function lineaPequena(linea) {
+  const l = linea || {};
+  return [l.detalle, l.garantia ? `Garantía: ${l.garantia}` : '', l.serie ? `Serie: ${l.serie}` : ''].filter(Boolean).join(' · ');
+}
+
 function filas(doc, cuentas, y, barra, tintaBarra) {
   let actual = y;
   for (const linea of cuentas.lineas) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     const partes = doc.splitTextToSize(linea.descripcion, ANCHOS.concepto - PAD * 2);
-    const altura = Math.max(ALTO_FILA, partes.length * 11.5 + (linea.detalle ? 11 : 0) + 14);
+    const pequena = lineaPequena(linea);
+    const altura = Math.max(ALTO_FILA, partes.length * 11.5 + (pequena ? 11 : 0) + 14);
     if (actual + altura > ALTO - RESERVA_PIE) {
       doc.addPage();
       actual = cabeceraDeTabla(doc, M + 16, barra, tintaBarra);
@@ -276,12 +286,13 @@ function filas(doc, cuentas, y, barra, tintaBarra) {
     const base = actual + 17;
     doc.setTextColor(...TINTA);
     partes.forEach((parte, i) => doc.text(parte, X[0] + PAD, base + i * 11.5));
-    if (linea.detalle) {
-      // La linea pequeña gris: "Plazo: 1 año (12 meses)". Es la condicion que convierte un
-      // precio suelto en algo que el cliente entiende.
+    if (pequena) {
+      // La linea pequeña gris: "Garantía: 1 año · Serie: SN-0012". Es la condicion que convierte
+      // un precio suelto en algo que el cliente entiende, y en una factura es la prueba de hasta
+      // cuando se responde por ese aparato.
       doc.setFontSize(7.5);
       doc.setTextColor(...GRIS);
-      doc.text(doc.splitTextToSize(linea.detalle, ANCHOS.concepto - PAD * 2)[0], X[0] + PAD, base + partes.length * 11.5 - 0.5);
+      doc.text(doc.splitTextToSize(pequena, ANCHOS.concepto - PAD * 2)[0], X[0] + PAD, base + partes.length * 11.5 - 0.5);
     }
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(TAM_CIFRA);

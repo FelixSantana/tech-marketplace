@@ -51,6 +51,7 @@ module.exports = {
   ORDERS_KEY: clave('orders'),
   RESERVED_KEY: clave('reservas'),
   COTIZACIONES_KEY: clave('cotizaciones'),
+  CLIENTES_KEY: clave('clientes'),
   FACTURAS_KEY: clave('facturas'),
   METRICAS_KEY: clave('metricas'),
   // La tasa del dólar del Banco Central, con la fecha del dato y la de la última consulta.

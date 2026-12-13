@@ -5,6 +5,8 @@ import SettingsForm from './SettingsForm';
 import OrdersPanel from './OrdersPanel';
 import CotizacionesPanel from './CotizacionesPanel';
 import FacturasPanel from './FacturasPanel';
+import ClientesPanel from './ClientesPanel';
+import GarantiasPanel from './GarantiasPanel';
 import PrintCatalog from './PrintCatalog';
 import MigrateImages from './MigrateImages';
 import MetricsPanel from './MetricsPanel';
@@ -65,6 +67,8 @@ export default function AdminPanel({ products, reservas, categories, setCategori
           <button className={`tab ${tab === 'ordenes' ? 'active' : ''}`} onClick={() => switchTab('ordenes')}>Órdenes</button>
           <button className={`tab ${tab === 'cotizaciones' ? 'active' : ''}`} onClick={() => switchTab('cotizaciones')}>Cotizaciones</button>
           <button className={`tab ${tab === 'facturas' ? 'active' : ''}`} onClick={() => switchTab('facturas')}>Facturas</button>
+          <button className={`tab ${tab === 'clientes' ? 'active' : ''}`} onClick={() => switchTab('clientes')}>Clientes</button>
+          <button className={`tab ${tab === 'garantias' ? 'active' : ''}`} onClick={() => switchTab('garantias')}>Garantías</button>
           <button className={`tab ${tab === 'metricas' ? 'active' : ''}`} onClick={() => switchTab('metricas')}>Métricas</button>
           <button className={`tab ${tab === 'ajustes' ? 'active' : ''}`} onClick={() => switchTab('ajustes')}>Ajustes</button>
         </div>
@@ -96,6 +100,12 @@ export default function AdminPanel({ products, reservas, categories, setCategori
         )}
         {tab === 'facturas' && (
           <FacturasPanel adminToken={adminToken} settings={settings} showToast={showToast} />
+        )}
+        {tab === 'clientes' && (
+          <ClientesPanel adminToken={adminToken} showToast={showToast} />
+        )}
+        {tab === 'garantias' && (
+          <GarantiasPanel adminToken={adminToken} showToast={showToast} />
         )}
         {tab === 'metricas' && (
           <MetricsPanel adminToken={adminToken} showToast={showToast} />

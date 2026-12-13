@@ -233,3 +233,53 @@ describe('la versión del servidor dice lo mismo', () => {
     expect(servidor.siguienteNumero([{ numero: 'cinco' }, null, { numero: 4 }])).toBe(5);
   });
 });
+
+// Facturar un pedido de WhatsApp: el cliente nunca escribe la garantía, pero el producto la
+// tiene escrita en el catálogo. Sin esto, la factura de una venta de la tienda saldría sin
+// garantía y no habría forma de saber hasta cuándo se responde por el aparato.
+describe('la garantía al facturar un pedido', () => {
+  const require = createRequire(import.meta.url);
+  const servidor = require('../../api/_lib/facturas.cjs');
+
+  const ORDEN = {
+    customerName: 'Juan Pérez',
+    phone: '8095551234',
+    products: [
+      { productId: 'p1', name: 'Laptop HP', quantity: 1, unitPrice: 25000 },
+      { productId: 'p2', name: 'Cable HDMI', quantity: 2, unitPrice: 450 },
+      { name: 'Instalación', quantity: 1, unitPrice: 1500 },
+    ],
+  };
+  const CATALOGO = [{ id: 'p1', warranty: '1 año' }, { id: 'p2', warranty: '' }];
+
+  it('la copia del catálogo por el productId del renglón', () => {
+    const f = servidor.desdeOrden(ORDEN, {}, CATALOGO);
+    expect(f.lineas.map((l) => l.garantia)).toEqual(['1 año', undefined, undefined]);
+  });
+
+  it('no inventa garantía para lo que no está en el catálogo ni para un producto sin ella', () => {
+    const f = servidor.desdeOrden(ORDEN, {}, [{ id: 'p9', warranty: '2 años' }]);
+    expect(f.lineas.every((l) => l.garantia === undefined)).toBe(true);
+  });
+
+  it('sigue funcionando sin catálogo, que es como la llamaba antes', () => {
+    const f = servidor.desdeOrden(ORDEN, {});
+    expect(f.lineas).toHaveLength(3);
+    expect(f.lineas[0].garantia).toBeUndefined();
+  });
+
+  it('el número de serie no se adivina: se escribe a mano después', () => {
+    const f = servidor.desdeOrden(ORDEN, {}, CATALOGO);
+    expect(f.lineas.every((l) => l.serie === undefined)).toBe(true);
+  });
+
+  it('de una cotización pasan tal cual la garantía, la serie y el RNC', () => {
+    const f = servidor.desdeCotizacion({
+      cliente: 'Ferretería', clienteRnc: '131123456', clienteId: 'c_1',
+      lineas: [{ descripcion: 'Laptop', cantidad: 1, precio: 100, garantia: '6 meses', serie: 'SN-1' }],
+    });
+    expect(f.clienteRnc).toBe('131123456');
+    expect(f.clienteId).toBe('c_1');
+    expect(f.lineas[0]).toMatchObject({ garantia: '6 meses', serie: 'SN-1' });
+  });
+});

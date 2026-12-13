@@ -107,3 +107,39 @@ describe('los abonos en el papel', () => {
     expect(t).toContain('(0.00)');
   });
 });
+
+// La garantía dejó de ir metida dentro de `detalle` y pasó a ser un campo propio. Lo que no
+// puede cambiar es el papel: si el renglón no la imprimiera, el cliente se quedaría sin la única
+// prueba de hasta cuándo se le responde por el aparato.
+describe('la garantía y la serie en el papel', () => {
+  const conLinea = (extra) => ({ ...FACTURA, lineas: [{ ...FACTURA.lineas[0], ...extra }] });
+
+  it('imprime la garantía del renglón', async () => {
+    const t = await textoDelPdf(conLinea({ garantia: '1 año' }));
+    expect(t).toContain('(Garant');
+    expect(t).toContain('(Monitor)');
+  });
+
+  it('imprime la serie junto a la garantía', async () => {
+    const t = await textoDelPdf(conLinea({ garantia: '6 meses', serie: 'SN-0012' }));
+    expect(t).toMatch(/\(Garant[^)]*6 meses · Serie: SN-0012\)/);
+  });
+
+  it('con serie y sin garantía sale solo la serie, sin separador suelto', async () => {
+    const t = await textoDelPdf(conLinea({ serie: 'SN-0012' }));
+    expect(t).toContain('(Serie: SN-0012)');
+    expect(t).not.toContain('( · Serie');
+  });
+
+  it('sin ninguna de las dos no deja una línea gris vacía', async () => {
+    const t = await textoDelPdf(conLinea({}));
+    expect(t).not.toContain('(Serie: )');
+    expect(t).not.toContain('(Garantía: )');
+    expect(t).toContain('(Monitor)');
+  });
+
+  it('el detalle y la garantía caben los dos en la misma línea', async () => {
+    const t = await textoDelPdf(conLinea({ detalle: 'Entrega en 3 días', garantia: '1 año' }));
+    expect(t).toMatch(/\(Entrega en 3 d[^)]*Garant[^)]*1 a[^)]*\)/);
+  });
+});
