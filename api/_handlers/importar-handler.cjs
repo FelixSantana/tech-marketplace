@@ -11,7 +11,7 @@ const { put } = require('@vercel/blob');
 const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { buildPathname, blobConfigured, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES } = require('../_lib/upload-logic.cjs');
-const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, tablaDeSuplidores, MAX_FOTOS } = require('../_lib/importador.cjs');
+const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, tablaDeSuplidores, monedaLocal, MAX_FOTOS } = require('../_lib/importador.cjs');
 const { hostLimpio, monedaLimpia, suplidoresDeAjustes, MAX_SUPLIDORES } = require('../_lib/suplidores.cjs');
 const dns = require('node:dns').promises;
 
@@ -123,14 +123,30 @@ const MENSAJES = {
   RESPUESTA_INVALIDA: 'El suplidor respondió algo que no pude leer.',
 };
 
+// La tasa del dólar, solo cuando hace falta.
+//
+// Se pide únicamente si el suplidor cotiza en otra moneda que la tienda: importar de Data
+// Import, que cotiza en pesos, no tiene por qué esperar a una consulta al Banco Central. Y si
+// no se consigue, se sigue adelante sin ella: el borrador saldrá sin precio sugerido y con el
+// aviso, que es mejor que no poder importar.
+// `siempre` es para la prueba de un suplidor nuevo: ahí la moneda que lleva el candidato es
+// provisional —la de verdad la declara la tienda en su respuesta, y todavía no se ha leído—,
+// así que no se puede decidir por `cfg.moneda`. Y es una acción manual, de una en una.
+async function tasaSiHaceFalta(cfg, settings, siempre) {
+  if (!siempre && String(cfg && cfg.moneda || '').toUpperCase() === monedaLocal(settings)) return null;
+  try { return await require('./tasa-handler.cjs').tasaVigente(); }
+  catch (e) { console.error('tasa para importar', e && e.message); return null; }
+}
+
 // Baja la página del destino y la convierte en borrador. Lanza con una de las claves de MENSAJES.
-async function traerBorrador(destino, settings) {
+async function traerBorrador(destino, settings, { tasaSiempre = false } = {}) {
+  const tasa = await tasaSiHaceFalta(destino.cfg, settings, tasaSiempre);
   const { bytes } = await traer(destino.url, MAX_PAGINA);
   const texto = bytes.toString('utf8');
-  if (destino.tipo !== 'json') return desdeHtml(texto, destino.cfg, settings);
+  if (destino.tipo !== 'json') return desdeHtml(texto, destino.cfg, settings, tasa);
   let datos;
   try { datos = JSON.parse(texto); } catch { throw new Error('RESPUESTA_INVALIDA'); }
-  const borrador = desdeWoo(datos, destino.cfg, settings);
+  const borrador = desdeWoo(datos, destino.cfg, settings, tasa);
   if (!borrador) throw new Error('NO_ENCONTRADO');
   return borrador;
 }
@@ -177,7 +193,7 @@ async function probarSuplidor(res, url, body, settings, yaTiene) {
 
   let borrador;
   try {
-    borrador = await traerBorrador(destino, settings);
+    borrador = await traerBorrador(destino, settings, { tasaSiempre: true });
   } catch (e) {
     // Una tienda que no es WooCommerce contesta la API con un 404 o con HTML, y eso aquí no es
     // un fallo del enlace: es la respuesta a la pregunta que se estaba haciendo.
@@ -195,6 +211,9 @@ async function probarSuplidor(res, url, body, settings, yaTiene) {
       nombre: borrador.nombre,
       costo: borrador.costo,
       moneda: borrador.moneda,
+      costoLocal: borrador.costoLocal,
+      monedaLocal: borrador.monedaLocal,
+      tasa: borrador.tasa,
       foto: borrador.fotos[0] || '',
     },
   });

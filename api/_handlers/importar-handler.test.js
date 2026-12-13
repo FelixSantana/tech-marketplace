@@ -33,8 +33,9 @@ const respuesta = () => { const r = { codigo: 0, cuerpo: null, setHeader() {}, s
 
 // Un KV en memoria y una tienda de mentira, las dos sobre el mismo fetch: el handler no
 // distingue, y así se ve exactamente a qué direcciones salió.
-function red({ catalogo = { settings: {}, products: [], version: 1 }, tienda }) {
+function red({ catalogo = { settings: {}, products: [], version: 1 }, tienda, tasa }) {
   const datos = { synaptic_admin: ADMIN, synaptic_catalog: catalogo };
+  if (tasa) datos.synaptic_tasa_dolar = tasa;
   const pedidas = [];
   const fetchFalso = vi.fn(async (url) => {
     const u = new URL(String(url));
@@ -44,6 +45,8 @@ function red({ catalogo = { settings: {}, products: [], version: 1 }, tienda }) 
       if (accion === 'get') return { ok: true, json: async () => ({ result: clave in datos ? JSON.stringify(datos[clave]) : null }) };
       return { ok: true, json: async () => ({ result: 'OK' }) };
     }
+    // El Banco Central no es un suplidor: se responde aparte y no cuenta como página pedida.
+    if (u.hostname === 'cdn.bancentral.gov.do') return { ok: false, status: 503, headers: new Map(), arrayBuffer: async () => Buffer.alloc(0) };
     pedidas.push(String(url));
     const r = tienda ? tienda(u) : { status: 404 };
     const cuerpo = r.cuerpo === undefined ? '' : r.cuerpo;
@@ -61,7 +64,7 @@ function red({ catalogo = { settings: {}, products: [], version: 1 }, tienda }) 
 // lógica del handler, no la resolución. La comprobación de direcciones privadas tiene sus
 // propias pruebas en api/_lib/importador.test.js.
 function cargarHandler(ip = '93.184.216.34') {
-  for (const ruta of Object.keys(require.cache)) if (/importar-handler\.cjs$/.test(ruta)) delete require.cache[ruta];
+  for (const ruta of Object.keys(require.cache)) if (/(importar|tasa)-handler\.cjs$/.test(ruta)) delete require.cache[ruta];
   const original = Module._load;
   Module._load = function (peticion, ...resto) {
     if (peticion === 'node:dns') return { promises: { lookup: async () => [{ address: ip, family: 4 }] } };
@@ -170,6 +173,67 @@ describe('probar un suplidor', () => {
     const { res } = await pedir({ probar: true });
     expect(res.codigo).toBe(400);
     expect(res.cuerpo.error).toBe('URL_REQUERIDA');
+  });
+});
+
+describe('importar de un suplidor que cotiza en dólares', () => {
+  const TASA = { venta: 62.2909, compra: 61.9267, fecha: '2026-12-11', fuente: 'BCRD', consultada: Date.now() - 1000 };
+  const AJUSTES = { settings: { importacion: { margen: 40, redondeo: 50 } }, products: [], version: 1 };
+  const URL_LS = 'https://laptopsupplyusa.com/shop/ls000810-mini-laptop-hp-probook-x360-11-g5-celeron-4gb-128ssd-986?category=2';
+  const PAGINA = {
+    status: 200,
+    tipo: 'text/html',
+    cuerpo: '<meta property="og:title" content="MINI LAPTOP HP ProBook X360 11 G5 CELERON 4GB 128SSD   "/>'
+      + '<span class="oe_default_price d-none"><span class="oe_currency_value">120,00</span></span>'
+      + '<span class="product-price" data-oe-type="monetary">$ <span class="oe_currency_value">85,00</span></span>',
+  };
+
+  it('convierte con la tasa guardada y propone el precio sobre los pesos', async () => {
+    const { res } = await pedir({ url: URL_LS }, { catalogo: AJUSTES, tasa: TASA, tienda: () => PAGINA });
+    expect(res.codigo).toBe(200);
+    const p = res.cuerpo.producto;
+    expect(res.cuerpo.suplidor).toBe('Laptop Supply USA');
+    expect(p.nombre).toBe('MINI LAPTOP HP ProBook X360 11 G5 CELERON 4GB 128SSD');
+    expect(p.costo).toBe(85);
+    expect(p.moneda).toBe('USD');
+    expect(p.costoLocal).toBe(5294.73);
+    expect(p.precioSugerido).toBe(7450);
+    expect(p.tasa).toMatchObject({ venta: 62.2909, fecha: '2026-12-11', fuente: 'BCRD' });
+    expect(p.avisos).toEqual([]);
+  });
+
+  // Sin esto, US$85 con 40% de margen proponía «RD$150». El costo real son unos RD$5.300.
+  it('sin tasa no propone precio y lo dice, en vez de dar uno cien veces menor', async () => {
+    const { res } = await pedir({ url: URL_LS }, { catalogo: AJUSTES, tienda: () => PAGINA });
+    expect(res.codigo).toBe(200);
+    expect(res.cuerpo.producto.costo).toBe(85);
+    expect(res.cuerpo.producto.precioSugerido).toBe(0);
+    expect(res.cuerpo.producto.avisos).toContain('SIN_TASA');
+  });
+
+  // Data Import cotiza en pesos: no hay nada que convertir y no se molesta al Banco Central.
+  it('un suplidor en pesos no provoca ninguna consulta de tasa', async () => {
+    const { res, datos } = await pedir(
+      { url: 'https://dataimport.com/tienda/teclado-k552/' },
+      { catalogo: AJUSTES, tienda: storeApi },
+    );
+    expect(res.codigo).toBe(200);
+    expect(res.cuerpo.producto.precioSugerido).toBe(4500);
+    expect(res.cuerpo.producto.tasa).toBeNull();
+    expect(datos.synaptic_tasa_dolar).toBeUndefined();
+  });
+
+  it('probar un suplidor nuevo también enseña el costo en pesos', async () => {
+    const { res } = await pedir(
+      { url: 'https://otra.example.net/producto/x/', probar: true },
+      { catalogo: { settings: {}, products: [], version: 1 }, tasa: TASA, tienda: (u) => (u.pathname === '/wp-json/wc/store/v1/products'
+        ? { status: 200, cuerpo: JSON.stringify([{ name: 'Laptop', prices: { price: '38999', currency_code: 'USD', currency_minor_unit: 2 } }]) }
+        : { status: 404, cuerpo: 'no' }) },
+    );
+    expect(res.codigo).toBe(200);
+    expect(res.cuerpo.producto.costo).toBe(389.99);
+    expect(res.cuerpo.producto.costoLocal).toBe(24292.83);
+    expect(res.cuerpo.monedaDeLaTienda).toBe('USD');
   });
 });
 

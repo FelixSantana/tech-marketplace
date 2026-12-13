@@ -53,6 +53,8 @@ module.exports = {
   COTIZACIONES_KEY: clave('cotizaciones'),
   FACTURAS_KEY: clave('facturas'),
   METRICAS_KEY: clave('metricas'),
+  // La tasa del dólar del Banco Central, con la fecha del dato y la de la última consulta.
+  TASA_KEY: clave('tasa_dolar'),
   SUBS_KEY: clave('push_subs'),
 
   // Y las que se escriben con algo pegado detrás: la IP, la ventana de tiempo. Son contadores

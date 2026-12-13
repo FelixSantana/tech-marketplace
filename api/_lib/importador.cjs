@@ -9,6 +9,7 @@
 // publica solo es un importador que publica solo sus errores.
 
 const { limpiarSuplidores } = require('./suplidores.cjs');
+const { aPesos } = require('./tasa.cjs');
 
 // --- Los suplidores que vienen en el código ---
 //
@@ -49,6 +50,37 @@ const SUPLIDORES = {
     // La C mayúscula de "Class" es de ellos; por eso el patrón no distingue mayúsculas.
     precio: /class=["'][^"']*\bprice\b[^"']*["'][\s\S]{0,400}?class=["'][^"']*\bamount\b[^"']*["'][^>]*>\s*\$?\s*([\d.,]+)/i,
   },
+  // Odoo, no WooCommerce: no hay Store API que valga, así que va por HTML como Omega.
+  //
+  // DOS COSAS QUE SE PUEDEN PAGAR CARAS AQUÍ:
+  //
+  // 1. COTIZA EN DÓLARES. Su catálogo va de 85 a 940 con el símbolo `$`; en pesos serían
+  //    laptops a RD$940. El costo hay que convertirlo antes de ponerle margen, y de eso se
+  //    encarga la tasa del Banco Central (api/_lib/tasa.cjs). Sin tasa no se propone precio.
+  //
+  // 2. LA COMA ES EL DECIMAL. Escriben «85,00» y «940,00». Leído con la regla de siempre
+  //    —quitar las comas de los miles— 85,00 se convierte en 8.500, cien veces el costo. Por
+  //    eso declara `decimal`.
+  //
+  // El precio se ancla a `product-price`, que es el bloque del precio vigente: la página trae
+  // ocho `oe_currency_value`, y entre ellos está el precio tachado de antes de la oferta.
+  // Comprobado contra cinco productos suyos.
+  'laptopsupplyusa.com': {
+    nombre: 'Laptop Supply USA',
+    estrategia: 'html',
+    moneda: 'USD',
+    decimal: ',',
+    precio: /class=["'][^"']*\bproduct-price\b[^"']*["'][\s\S]{0,300}?\boe_currency_value\b[^>]*>\s*\$?\s*([\d.,]+)/i,
+  },
+};
+
+// En qué moneda vende ESTA tienda. Hoy todas las que corren sobre este código venden en pesos
+// dominicanos; se deja leído de los ajustes para que el día que una venda en otra no haya que
+// buscar la suposición escondida en medio de una cuenta.
+const MONEDA_LOCAL_POR_DEFECTO = 'DOP';
+const monedaLocal = (settings) => {
+  const m = String((settings && settings.monedaBase) || '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(m) ? m : MONEDA_LOCAL_POR_DEFECTO;
 };
 
 // Lo que la tienda aplica encima del costo. Vive en los ajustes; esto es solo el punto de
@@ -219,6 +251,46 @@ function precioDeVenta(costo, ajustes) {
   return Math.ceil(Math.round(bruto * 100) / (a.redondeo * 100)) * a.redondeo;
 }
 
+// --- Del costo del suplidor al costo en la moneda de la tienda ---
+//
+// Esta función existe porque la primera versión no la tenía, y eso era una bomba: un suplidor
+// en dólares con un costo de 85 y un margen del 40% proponía «RD$150». El costo de verdad son
+// unos RD$5.300. Sale un número con pinta de número, y nadie lo mira dos veces.
+//
+// Las reglas, en orden:
+//   · Misma moneda que la tienda: no se toca nada.
+//   · Dólares a pesos: se usa la tasa de VENTA del Banco Central, que es la que se paga al
+//     comprar los dólares con los que se le paga al suplidor.
+//   · Cualquier otra pareja —euros, o una tienda que no venda en pesos—: NO se convierte y NO
+//     se propone precio. El Banco Central publica el dólar y nada más; inventarse un cambio
+//     cruzado para que salga un número es justo lo que no se puede hacer.
+function costoEnMonedaLocal(costo, monedaOrigen, settings, tasa) {
+  const local = monedaLocal(settings);
+  const origen = String(monedaOrigen || '').trim().toUpperCase() || local;
+  if (origen === local) return { monto: numero(costo), convertido: false, aviso: '' };
+  if (origen === 'USD' && local === 'DOP') {
+    const monto = aPesos(costo, tasa);
+    return monto > 0
+      ? { monto, convertido: true, aviso: tasa && tasa.vieja ? 'TASA_VIEJA' : '' }
+      : { monto: 0, convertido: false, aviso: 'SIN_TASA' };
+  }
+  return { monto: 0, convertido: false, aviso: 'MONEDA_SIN_CAMBIO' };
+}
+
+// Lo que se le cuelga al borrador para que el panel pueda enseñar la cuenta entera en vez de
+// una cifra sola: cuánto cuesta allá, a cómo se cambió, cuánto cuesta aquí y qué se pide.
+function cifrasDeImportacion(costo, moneda, settings, tasa) {
+  const conv = costoEnMonedaLocal(costo, moneda, settings, tasa);
+  return {
+    costoLocal: conv.monto,
+    monedaLocal: monedaLocal(settings),
+    convertido: conv.convertido,
+    tasa: conv.convertido && tasa ? { venta: tasa.venta, fecha: tasa.fecha, fuente: tasa.fuente, dias: tasa.dias } : null,
+    precioSugerido: conv.monto > 0 ? precioDeVenta(conv.monto, settings) : 0,
+    aviso: conv.aviso,
+  };
+}
+
 function ajustesDeImportacion(settings) {
   const i = (settings && (settings.importacion || settings)) || {};
   const margen = Number(i.margen);
@@ -234,7 +306,7 @@ function ajustesDeImportacion(settings) {
 // El precio llega en la unidad menor: "830000" con currency_minor_unit 2 son 8,300.00, no
 // ochocientos treinta mil. Equivocarse en ese factor de 100 es el error que publica una laptop
 // a precio de cargador, así que el divisor se lee del propio dato y nunca se da por supuesto.
-function desdeWoo(datos, cfg, ajustes) {
+function desdeWoo(datos, cfg, ajustes, tasa) {
   const lista = Array.isArray(datos) ? datos : (datos ? [datos] : []);
   const p = lista[0];
   if (!p) return null;
@@ -247,9 +319,11 @@ function desdeWoo(datos, cfg, ajustes) {
 
   // La garantía viaja como un atributo cualquiera, y es la única de las dos tiendas que la da.
   const garantia = ((p.attributes || []).find((a) => /garant/i.test(String(a && a.name || ''))) || {});
+  const cifras = cifrasDeImportacion(costo, moneda, ajustes, tasa);
   const avisos = [];
   if (!costo) avisos.push('SIN_PRECIO');
   if (moneda !== cfg.moneda) avisos.push('MONEDA_DISTINTA');
+  if (costo && cifras.aviso) avisos.push(cifras.aviso);
 
   return {
     nombre: decodificar(limpio(p.name, 160)),
@@ -260,7 +334,12 @@ function desdeWoo(datos, cfg, ajustes) {
     descripcion: (textoDeHtml(p.description) || textoDeHtml(p.short_description)).slice(0, 2000),
     costo,
     moneda,
-    precioSugerido: precioDeVenta(costo, ajustes),
+    // El costo tal cual lo cotiza el suplidor, y al lado el mismo costo en la moneda en que se
+    // vende aquí. Las dos cifras viajan juntas a propósito: el panel enseña la cuenta entera.
+    costoLocal: cifras.costoLocal,
+    monedaLocal: cifras.monedaLocal,
+    tasa: cifras.tasa,
+    precioSugerido: cifras.precioSugerido,
     sku: limpio(p.sku, 60),
     garantia: limpio(((garantia.terms || [])[0] || {}).name, 60),
     categoriaOrigen: limpio(((p.categories || [])[0] || {}).name, 60),
@@ -286,32 +365,44 @@ function metaOpenGraph(html, propiedad) {
 
 // Devuelve 0 cuando no lo encuentra, y el que llama tiene que decirlo en pantalla. Un patrón que
 // dejó de casar porque rediseñaron la página no puede acabar en un producto de precio cero.
-function precioPorPatron(html, patron) {
+//
+// `decimal` es el carácter que ESE suplidor usa para los decimales, y no se adivina mirando la
+// cifra: «1.250» son mil doscientos cincuenta en una tienda y uno con veinticinco en otra, y no
+// hay nada en el texto que lo distinga. Lo declara el suplidor; por defecto, el punto.
+function precioPorPatron(html, patron, decimal) {
   if (!patron) return 0;
   const m = String(html || '').match(patron);
   if (!m) return 0;
-  // "7,231.25": la coma separa miles y el punto los decimales. Si alguna vez llega al revés,
-  // el patrón de ese suplidor es el que tiene que normalizarlo, no esto a ciegas.
-  const n = Number(String(m[1]).replace(/,/g, ''));
+  const crudo = String(m[1]);
+  // El separador de miles es el OTRO: se quita, y el decimal se normaliza a punto.
+  const normalizado = decimal === ','
+    ? crudo.replace(/\./g, '').replace(',', '.')
+    : crudo.replace(/,/g, '');
+  const n = Number(normalizado);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
 }
 
-function desdeHtml(html, cfg, ajustes) {
+function desdeHtml(html, cfg, ajustes, tasa) {
   const h = String(html || '');
   let nombre = metaOpenGraph(h, 'og:title');
   if (cfg.quitarDelNombre) nombre = nombre.replace(cfg.quitarDelNombre, '');
-  const costo = precioPorPatron(h, cfg.precio);
+  const costo = precioPorPatron(h, cfg.precio, cfg.decimal);
   const foto = metaOpenGraph(h, 'og:image');
+  const cifras = cifrasDeImportacion(costo, cfg.moneda, ajustes, tasa);
   const avisos = [];
   if (!costo) avisos.push('SIN_PRECIO');
   if (!nombre) avisos.push('SIN_NOMBRE');
+  if (costo && cifras.aviso) avisos.push(cifras.aviso);
 
   return {
     nombre: limpio(nombre, 160),
     descripcion: limpio(metaOpenGraph(h, 'og:description'), 2000),
     costo,
     moneda: cfg.moneda,
-    precioSugerido: precioDeVenta(costo, ajustes),
+    costoLocal: cifras.costoLocal,
+    monedaLocal: cifras.monedaLocal,
+    tasa: cifras.tasa,
+    precioSugerido: cifras.precioSugerido,
     sku: '',
     garantia: '',
     categoriaOrigen: '',
@@ -326,11 +417,14 @@ const MENSAJES_AVISO = {
   SIN_NOMBRE: 'No encontré el nombre. Escríbelo tú.',
   MONEDA_DISTINTA: 'Ese suplidor cotizó en otra moneda de la habitual. Revisa la cifra.',
   FOTOS_NO_COPIADAS: 'No pude copiar las fotos a tu almacén. Súbelas a mano.',
+  SIN_TASA: 'Este suplidor cotiza en dólares y no pude conseguir la tasa del Banco Central, así que no te propongo precio. Convierte tú.',
+  TASA_VIEJA: 'La tasa del Banco Central que tengo lleva varios días sin actualizarse. Comprueba el cambio antes de publicar.',
+  MONEDA_SIN_CAMBIO: 'No sé convertir esa moneda a la de tu tienda, así que no te propongo precio. El costo queda tal como lo cotiza el suplidor.',
 };
 
 module.exports = {
-  SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO,
-  tablaDeSuplidores,
+  SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO, MONEDA_LOCAL_POR_DEFECTO,
+  tablaDeSuplidores, monedaLocal, costoEnMonedaLocal, cifrasDeImportacion,
   suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto, fallaDeEstado,
   decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
   ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,

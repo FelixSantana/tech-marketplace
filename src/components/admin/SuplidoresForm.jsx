@@ -4,6 +4,7 @@ import { mensajeDeFallo } from '../../lib/errorApi';
 import { IconoDescargar } from '../Iconos';
 
 const RUTA = '/api/catalog?recurso=importar';
+const cifra = (n) => Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Las tiendas que el dueño añade por su cuenta.
 //
@@ -126,7 +127,12 @@ export default function SuplidoresForm({ suplidores, setSuplidores, adminToken, 
             {p.foto && <img src={p.foto} alt="" width={48} height={48} loading="lazy" />}
             <div>
               <strong>{p.nombre || 'Un producto sin nombre'}</strong>
-              <span className="mono">{p.costo > 0 ? `${p.moneda} ${Number(p.costo).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Sin precio en la API'}</span>
+              <span className="mono">
+                {p.costo > 0 ? `${p.moneda} ${cifra(p.costo)}` : 'Sin precio en la API'}
+                {/* Si cotiza en otra moneda, lo que importa es la cifra en pesos: es la única
+                    que se puede comparar con lo que ya hay en el catálogo. */}
+                {p.costoLocal > 0 && p.moneda !== p.monedaLocal && ` · ${p.monedaLocal} ${cifra(p.costoLocal)}`}
+              </span>
             </div>
           </div>
           <p className="hint">Leí esto de <span className="mono">{hallazgo.host}</span>. Si es el producto del enlace, la tienda se puede importar.</p>

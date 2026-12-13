@@ -6,7 +6,7 @@ const {
   suplidorDe, destinoDe, esDireccionPrivada, decodificar, textoDeHtml,
   metaOpenGraph, precioPorPatron, precioDeVenta, ajustesDeImportacion,
   desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto, fallaDeEstado,
-  tablaDeSuplidores,
+  tablaDeSuplidores, monedaLocal, costoEnMonedaLocal, cifrasDeImportacion,
 } = require('./importador.cjs');
 
 const AJUSTES = { importacion: { margen: 40, redondeo: 50 } };
@@ -319,6 +319,150 @@ describe('tablaDeSuplidores', () => {
 
   it('un http sigue sin valer aunque el host esté en Ajustes', () => {
     expect(suplidorDe('http://suplidor-nuevo.example.net/producto/x/', EXTRA)).toBe(null);
+  });
+});
+
+describe('convertir el costo de un suplidor en dólares', () => {
+  const TASA = { venta: 62.2909, compra: 61.9267, fecha: '2026-12-11', fuente: 'BCRD', dias: 2, vieja: false };
+
+  it('la moneda de la tienda es el peso mientras nadie diga otra cosa', () => {
+    expect(monedaLocal(null)).toBe('DOP');
+    expect(monedaLocal({})).toBe('DOP');
+    expect(monedaLocal({ monedaBase: 'usd' })).toBe('USD');
+    expect(monedaLocal({ monedaBase: 'pesos dominicanos' })).toBe('DOP');
+  });
+
+  it('un costo que ya viene en pesos no se toca', () => {
+    expect(costoEnMonedaLocal(1050, 'DOP', AJUSTES, TASA)).toEqual({ monto: 1050, convertido: false, aviso: '' });
+  });
+
+  it('de dólares a pesos, con la tasa de venta', () => {
+    expect(costoEnMonedaLocal(85, 'USD', AJUSTES, TASA)).toEqual({ monto: 5294.73, convertido: true, aviso: '' });
+  });
+
+  // El error que esto existe para impedir: sin conversión, US$85 con 40% de margen proponía
+  // RD$150 —la cuenta hecha en dólares, la cifra leída en pesos—, cuando el costo real son
+  // unos RD$5.300. Preferible no proponer nada.
+  it('sin tasa no se propone precio, en vez de proponer uno cien veces menor', () => {
+    const c = cifrasDeImportacion(85, 'USD', AJUSTES, null);
+    expect(c.precioSugerido).toBe(0);
+    expect(c.costoLocal).toBe(0);
+    expect(c.aviso).toBe('SIN_TASA');
+  });
+
+  it('con tasa, el margen se aplica sobre los pesos', () => {
+    const c = cifrasDeImportacion(85, 'USD', AJUSTES, TASA);
+    expect(c.costoLocal).toBe(5294.73);
+    expect(c.monedaLocal).toBe('DOP');
+    expect(c.convertido).toBe(true);
+    // 5294.73 × 1.40 = 7412.62 → al múltiplo de 50 de arriba.
+    expect(c.precioSugerido).toBe(7450);
+    expect(c.tasa).toEqual({ venta: 62.2909, fecha: '2026-12-11', fuente: 'BCRD', dias: 2 });
+  });
+
+  it('una tasa vieja sirve igual, pero lo dice', () => {
+    const c = cifrasDeImportacion(85, 'USD', AJUSTES, { ...TASA, dias: 9, vieja: true });
+    expect(c.precioSugerido).toBe(7450);
+    expect(c.aviso).toBe('TASA_VIEJA');
+  });
+
+  // El Banco Central publica el dólar y nada más. Inventarse un cambio cruzado para que salga
+  // un número es exactamente lo que no se puede hacer.
+  it('una moneda que no se sabe cambiar no se cambia a ojo', () => {
+    const c = cifrasDeImportacion(85, 'EUR', AJUSTES, TASA);
+    expect(c.precioSugerido).toBe(0);
+    expect(c.aviso).toBe('MONEDA_SIN_CAMBIO');
+    expect(costoEnMonedaLocal(85, 'USD', { monedaBase: 'EUR' }, TASA).aviso).toBe('MONEDA_SIN_CAMBIO');
+  });
+
+  it('desdeHtml cuelga del borrador la cuenta entera', () => {
+    const cfg = { nombre: 'X', moneda: 'USD', decimal: ',', precio: /price">([\d.,]+)/ };
+    const b = desdeHtml('<meta property="og:title" content="Laptop"><span class="price">85,00</span>', cfg, AJUSTES, TASA);
+    expect(b.costo).toBe(85);
+    expect(b.moneda).toBe('USD');
+    expect(b.costoLocal).toBe(5294.73);
+    expect(b.precioSugerido).toBe(7450);
+    expect(b.avisos).toEqual([]);
+  });
+
+  it('desdeWoo también, y avisa cuando no pudo convertir', () => {
+    const woo = [{ name: 'Teclado', prices: { price: '8500', currency_code: 'USD', currency_minor_unit: 2 } }];
+    const b = desdeWoo(woo, { nombre: 'X', moneda: 'USD' }, AJUSTES, null);
+    expect(b.costo).toBe(85);
+    expect(b.precioSugerido).toBe(0);
+    expect(b.avisos).toContain('SIN_TASA');
+  });
+});
+
+describe('Laptop Supply USA', () => {
+  const cfg = SUPLIDORES['laptopsupplyusa.com'];
+
+  it('está en la tabla, en dólares y leyendo el HTML', () => {
+    expect(cfg.estrategia).toBe('html');
+    expect(cfg.moneda).toBe('USD');
+    expect(cfg.decimal).toBe(',');
+  });
+
+  // Odoo, no WooCommerce: el destino es la propia página.
+  it('su destino es la página, no una API', () => {
+    const d = destinoDe('https://laptopsupplyusa.com/shop/ls000810-mini-laptop-hp-probook-x360-11-g5-celeron-4gb-128ssd-986?category=2');
+    expect(d.tipo).toBe('html');
+    expect(d.url).toBe('https://laptopsupplyusa.com/shop/ls000810-mini-laptop-hp-probook-x360-11-g5-celeron-4gb-128ssd-986');
+  });
+
+  // Copiado de su página real. Lo que importa aquí es la coma: leída como separador de miles,
+  // 85,00 se convierte en 8.500 y el producto se publica a cien veces su costo.
+  const PAGINA = '<meta property="og:title" content="MINI LAPTOP HP ProBook X360 11 G5 CELERON 4GB 128SSD   "/>'
+    + '<meta property="og:image" content="https://laptopsupplyusa.com/web/image/product.template/986/image_1024?unique=c412a14"/>'
+    + '<span class="oe_default_price ms-1 d-none" data-oe-type="monetary"><span class="oe_currency_value">120,00</span></span>'
+    + '<p class="mb-0 small text-primary"><span class="product-price" data-oe-type="monetary" data-oe-expression="combination_info[&#39;price&#39;]">$ <span class="oe_currency_value">85,00</span></span></p>';
+
+  it('lee 85.00 dólares, no 8.500', () => {
+    expect(precioPorPatron(PAGINA, cfg.precio, cfg.decimal)).toBe(85);
+  });
+
+  it('el borrador sale completo', () => {
+    const TASA = { venta: 62.2909, fecha: '2026-12-11', fuente: 'BCRD', dias: 2, vieja: false };
+    const b = desdeHtml(PAGINA, cfg, AJUSTES, TASA);
+    expect(b.nombre).toBe('MINI LAPTOP HP ProBook X360 11 G5 CELERON 4GB 128SSD');
+    expect(b.costo).toBe(85);
+    expect(b.costoLocal).toBe(5294.73);
+    expect(b.precioSugerido).toBe(7450);
+    expect(b.fotos).toEqual(['https://laptopsupplyusa.com/web/image/product.template/986/image_1024?unique=c412a14']);
+    expect(b.avisos).toEqual([]);
+  });
+
+  // Su página trae ocho `oe_currency_value`; el de arriba es el precio tachado de antes de la
+  // oferta. El patrón se ancla a `product-price` justamente para no coger ese.
+  it('no coge el precio tachado que va antes en la página', () => {
+    expect(precioPorPatron(PAGINA, cfg.precio, cfg.decimal)).not.toBe(120);
+  });
+
+  it('si rediseñan la página, devuelve cero y lo dice', () => {
+    const b = desdeHtml('<meta property="og:title" content="Algo"/><div>sin precio</div>', cfg, AJUSTES, null);
+    expect(b.costo).toBe(0);
+    expect(b.precioSugerido).toBe(0);
+    expect(b.avisos).toEqual(['SIN_PRECIO']);
+  });
+});
+
+describe('precioPorPatron con coma decimal', () => {
+  const P = /precio: ([\d.,]+)/;
+
+  it('con punto decimal, la coma son los miles', () => {
+    expect(precioPorPatron('precio: 7,231.25', P)).toBe(7231.25);
+    expect(precioPorPatron('precio: 85.00', P)).toBe(85);
+  });
+
+  it('con coma decimal, el punto son los miles', () => {
+    expect(precioPorPatron('precio: 85,00', P, ',')).toBe(85);
+    expect(precioPorPatron('precio: 7.231,25', P, ',')).toBe(7231.25);
+    expect(precioPorPatron('precio: 940,00', P, ',')).toBe(940);
+  });
+
+  it('la misma cifra significa cosas distintas según el suplidor, y por eso se declara', () => {
+    expect(precioPorPatron('precio: 1.250', P)).toBe(1.25);
+    expect(precioPorPatron('precio: 1.250', P, ',')).toBe(1250);
   });
 });
 

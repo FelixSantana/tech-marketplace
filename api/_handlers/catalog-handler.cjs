@@ -55,6 +55,15 @@ module.exports = async function handler(req, res) {
       try { return await require('./importar-handler.cjs')(req, res, cuerpo); }
       catch (e) { console.error('importar error', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo importar el producto.' }); }
     }
+    // La tasa del dolar del Banco Central: /api/catalog?recurso=tasa.
+    //
+    // Aqui por lo mismo que las dos de arriba, y con el mismo require perezoso: sale a internet
+    // a por un Excel de 350 KB y nada de eso puede tumbar la lectura del catalogo. Es un dato
+    // publico —lo mismo que ve cualquiera en bancentral.gov.do—, asi que no pide token.
+    if (req.query && req.query.recurso === 'tasa') {
+      try { return await require('./tasa-handler.cjs')(req, res); }
+      catch (e) { console.error('tasa error', e); return res.status(503).json({ error: 'SIN_TASA', message: 'No pude conseguir la tasa del Banco Central.' }); }
+    }
     // reservas viaja junto al catalogo para que la tienda muestre lo disponible, no el stock en
     // bodega. No se guarda dentro del catalogo: lo mantiene el manejador de ordenes.
     if (req.method === 'GET' && req.query && req.query.respaldos) {
