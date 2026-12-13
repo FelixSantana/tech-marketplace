@@ -64,15 +64,16 @@ function respuesta() {
 
 // Carga orders-handler de cero, opcionalmente con 'web-push' imposible de cargar, que es
 // exactamente lo que pasaba en el servidor.
-function cargarHandler({ rompiendoWebPush = false, rompiendoCotizaciones = false } = {}) {
+function cargarHandler({ rompiendoWebPush = false, rompiendoCotizaciones = false, rompiendoClientes = false } = {}) {
   for (const ruta of Object.keys(require.cache)) {
-    if (/(orders-handler|cotizaciones-handler|push-envio|push)\.cjs$/.test(ruta)) delete require.cache[ruta];
+    if (/(orders-handler|cotizaciones-handler|push-envio|push|clientes)\.cjs$/.test(ruta)) delete require.cache[ruta];
   }
   const cargarOriginal = Module._load;
-  if (rompiendoWebPush || rompiendoCotizaciones) {
+  if (rompiendoWebPush || rompiendoCotizaciones || rompiendoClientes) {
     Module._load = function (peticion, ...resto) {
       if (rompiendoWebPush && peticion === 'web-push') { const e = new Error('require() of ES Module not supported'); e.code = 'ERR_REQUIRE_ESM'; throw e; }
       if (rompiendoCotizaciones && /cotizaciones-handler/.test(peticion)) throw new Error('modulo roto a proposito');
+      if (rompiendoClientes && /_lib\/clientes/.test(peticion)) throw new Error('agenda rota a proposito');
       return cargarOriginal.call(this, peticion, ...resto);
     };
   }
@@ -451,5 +452,54 @@ describe('facturar', () => {
     await cargarHandler()(pedir({ source: 'whatsapp_checkout', accion: 'desde-orden', id: 'ord_1' }, { conToken: false }), r);
     expect(r.codigo).toBe(401);
     expect(datos.synaptic_facturas).toBeUndefined();
+  });
+});
+
+// --- El pedido da de alta a su cliente ---
+//
+// Lo que se vigila aquí es sobre todo lo segundo: que la agenda no pueda tumbar la venta. El
+// alta del cliente es una comodidad; el pedido es el negocio.
+describe('el cliente que llega con un pedido', () => {
+  const conCliente = (datos) => (datos.synaptic_clientes || []);
+
+  it('queda guardado en la agenda con lo que escribió al pedir', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()(peticionDePedido(), res);
+
+    expect(res.codigo).toBe(201);
+    const agenda = conCliente(datos);
+    expect(agenda).toHaveLength(1);
+    expect(agenda[0]).toMatchObject({ nombre: 'Jose', telefono: '8095551234' });
+    // Y el pedido apunta a la ficha, que es lo que luego lleva la garantía a su nombre.
+    expect(datos.synaptic_orders[0].clienteId).toBe(agenda[0].id);
+  });
+
+  it('el segundo pedido del mismo número no crea otra ficha', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    await cargarHandler()(peticionDePedido(), respuesta());
+    // Mismo número con el 1 de país delante y el nombre escrito de otra forma.
+    const otro = peticionDePedido();
+    otro.body = { ...otro.body, customerName: 'jose p', phone: '18095551234' };
+    await cargarHandler()(otro, respuesta());
+
+    expect(conCliente(datos)).toHaveLength(1);
+    expect(conCliente(datos)[0].nombre).toBe('Jose');
+    expect(datos.synaptic_orders).toHaveLength(2);
+    expect(datos.synaptic_orders[0].clienteId).toBe(conCliente(datos)[0].id);
+  });
+
+  it('EL PEDIDO SE GUARDA AUNQUE LA AGENDA ESTÉ ROTA', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler({ rompiendoClientes: true })(peticionDePedido(), res);
+
+    expect(res.codigo).toBe(201);
+    expect(datos.synaptic_orders).toHaveLength(1);
+    expect(datos.synaptic_orders[0].clienteId).toBe('');
+    expect(datos.synaptic_clientes).toBeUndefined();
   });
 });

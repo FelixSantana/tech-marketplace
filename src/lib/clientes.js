@@ -86,6 +86,21 @@ export function datosParaDocumento(cliente) {
   };
 }
 
+// Lo mismo, pero para una ORDEN, que llama a sus campos de otra manera —`customerName` y
+// `phone`— porque nació antes que todo esto. Una orden no tiene dirección ni RNC propios: la
+// dirección vive dentro de `delivery` y el RNC solo aparece cuando se factura.
+//
+// Esta no tiene espejo en el servidor: allí no hace falta, porque el panel manda los campos ya
+// con sus nombres de orden. Un .cjs igual que nadie llama sería código muerto.
+export function datosParaOrden(cliente) {
+  const c = cliente || {};
+  return {
+    customerName: texto(c.nombre, MAX_NOMBRE),
+    phone: String(c.telefono == null ? '' : c.telefono).replace(/\D/g, '').slice(0, 20),
+    clienteId: c.id ? String(c.id).slice(0, 60) : '',
+  };
+}
+
 // El RNC como se lee en un papel: 1-31-12345-6 para los de nueve dígitos, que son los de una
 // persona o un negocio pequeño. Los de once son cédulas y se escriben 001-0000000-0.
 export function rncVisible(rnc) {

@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   limpiarCliente, crearCliente, actualizarCliente, coincide, buscarClientes,
   posiblesRepetidos, datosParaDocumento, MAX_NOMBRE,
+  buscarPorTelefono, registrarDePedido, MAX_CLIENTES,
 } = require('./clientes.cjs');
 
 const LISTA = [
@@ -143,5 +144,74 @@ describe('datosParaDocumento', () => {
 
   it('sin cliente devuelve los campos vacíos, no undefined', () => {
     expect(datosParaDocumento(null)).toEqual({ cliente: '', clienteDireccion: '', clienteTelefono: '', clienteRnc: '' });
+  });
+});
+
+describe('el cliente que llega con un pedido', () => {
+  const agenda = () => ([
+    { id: 'c1', nombre: 'Félix Santana', rnc: '', telefono: '(809) 555-1234', correo: '', direccion: '', nota: '', createdAt: 'x', updatedAt: 'x' },
+  ]);
+
+  it('reconoce el mismo número escrito de otra manera', () => {
+    // La tienda guarda 18095551234, con el 1 de país que pone el formulario de WhatsApp; el
+    // dueño escribió (809) 555-1234. Es el mismo cliente, y entrar dos veces sería el fallo.
+    for (const tel of ['18095551234', '8095551234', '809-555-1234', '+1 (809) 555 1234']) {
+      expect(buscarPorTelefono(agenda(), tel), tel).toMatchObject({ id: 'c1' });
+    }
+  });
+
+  it('no confunde dos números distintos ni se agarra de un trozo corto', () => {
+    expect(buscarPorTelefono(agenda(), '8295551234')).toBe(null);
+    expect(buscarPorTelefono(agenda(), '1234')).toBe(null);
+    expect(buscarPorTelefono(agenda(), '')).toBe(null);
+    expect(buscarPorTelefono([], '8095551234')).toBe(null);
+  });
+
+  it('da de alta al que no estaba', () => {
+    const { lista, cliente, creado } = registrarDePedido(agenda(), { nombre: 'Juana Mejía', telefono: '8291112233', direccion: 'La Vega' });
+    expect(creado).toBe(true);
+    expect(lista).toHaveLength(2);
+    expect(cliente).toMatchObject({ nombre: 'Juana Mejía', direccion: 'La Vega' });
+    expect(cliente.id).toMatch(/^cli_/);
+  });
+
+  // Lo importante del alta automática: al que ya existe NO se le pisa nada. Si el dueño le
+  // corrigió el nombre a «Ferretería del Este SRL», un pedido nuevo no puede devolverlo a
+  // «ferreteria este».
+  it('al que ya existe no le pisa el nombre que el dueño corrigió', () => {
+    const { lista, cliente, creado } = registrarDePedido(agenda(), { nombre: 'felix s', telefono: '18095551234', direccion: 'Santiago' });
+    expect(creado).toBe(false);
+    expect(lista).toHaveLength(1);
+    expect(cliente.nombre).toBe('Félix Santana');
+    // La dirección sí se rellena, porque no había ninguna: eso es ganar algo, no perderlo.
+    expect(cliente.direccion).toBe('Santiago');
+  });
+
+  it('tampoco le pisa una dirección que ya tenía', () => {
+    const previa = [{ ...agenda()[0], direccion: 'Calle Duarte 5' }];
+    const { lista, cliente } = registrarDePedido(previa, { nombre: 'x', telefono: '8095551234', direccion: 'Otra calle' });
+    expect(cliente.direccion).toBe('Calle Duarte 5');
+    // Nada cambió, así que devuelve la MISMA lista: quien llama sabe que no hay que guardar.
+    expect(lista).toBe(previa);
+  });
+
+  it('con la agenda llena no crea, pero tampoco falla', () => {
+    const llena = Array.from({ length: MAX_CLIENTES }, (_, i) => ({ id: `c${i}`, nombre: `C${i}`, telefono: '', rnc: '', correo: '', direccion: '', nota: '' }));
+    const { lista, cliente, creado } = registrarDePedido(llena, { nombre: 'Nuevo', telefono: '8091110000' });
+    expect(creado).toBe(false);
+    expect(cliente).toBe(null);
+    expect(lista).toBe(llena);
+  });
+
+  it('un pedido sin nombre no crea una ficha en blanco', () => {
+    const { cliente, creado } = registrarDePedido([], { nombre: '  ', telefono: '8091110000' });
+    expect(creado).toBe(false);
+    expect(cliente).toBe(null);
+  });
+
+  it('sin teléfono crea, porque no hay con qué compararlo', () => {
+    const { lista, creado } = registrarDePedido(agenda(), { nombre: 'Sin teléfono', telefono: '' });
+    expect(creado).toBe(true);
+    expect(lista).toHaveLength(2);
   });
 });

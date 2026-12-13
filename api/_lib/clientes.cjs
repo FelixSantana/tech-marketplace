@@ -126,8 +126,63 @@ function datosParaDocumento(cliente) {
   };
 }
 
+// --- El cliente que llega con un pedido ---
+//
+// Cada pedido trae un nombre y un WhatsApp escritos por el propio cliente. Dejarlos solo dentro
+// del pedido significa que, para cotizarle algo a ese mismo cliente dos semanas después, hay que
+// ir a buscar su pedido y copiar el teléfono a mano. Así que el pedido da de alta al cliente.
+//
+// SE COMPARA POR EL TELÉFONO, y por sus últimos DIEZ dígitos. La tienda guarda 18095551234 —con
+// el 1 de país que pone el formulario de WhatsApp— y el dueño escribe (809) 555-1234. Comparando
+// las cadenas enteras, el mismo cliente entra dos veces; comparando los últimos diez, es uno.
+// Diez porque un número dominicano son diez dígitos: 809/829/849 más siete.
+const COLA = 10;
+const MIN_DIGITOS = 8;
+
+function colaDeTelefono(v) {
+  const d = String(v == null ? '' : v).replace(/\D/g, '');
+  return d.length >= MIN_DIGITOS ? d.slice(-COLA) : '';
+}
+
+const buscarPorTelefono = (lista, tel) => {
+  const cola = colaDeTelefono(tel);
+  if (!cola) return null;
+  return (Array.isArray(lista) ? lista : []).find((c) => c && colaDeTelefono(c.telefono) === cola) || null;
+};
+
+// Da de alta al cliente de un pedido, o completa el que ya existe.
+//
+// AL QUE YA EXISTE NO SE LE PISA NADA. Solo se le rellenan los huecos: si el dueño le corrigió el
+// nombre a «Ferretería del Este SRL» porque el cliente escribió «ferreteria este», un pedido
+// nuevo no puede devolverlo a como estaba. Lo único que se añade es lo que falta —una dirección
+// donde no había ninguna—, que siempre es ganar algo y nunca perderlo.
+//
+// Devuelve { lista, cliente, creado }. `lista` es nueva si algo cambió y la misma si no, para que
+// quien llama sepa si tiene que guardar. Con la agenda llena devuelve cliente null: un pedido
+// jamás puede fallar porque la lista de clientes esté a tope.
+function registrarDePedido(lista, datos) {
+  const actual = Array.isArray(lista) ? lista : [];
+  const d = datos || {};
+  const existente = buscarPorTelefono(actual, d.telefono);
+
+  if (existente) {
+    const huecos = {};
+    if (!existente.direccion && texto(d.direccion, MAX_DIRECCION)) huecos.direccion = texto(d.direccion, MAX_DIRECCION);
+    if (!existente.correo && texto(d.correo, MAX_CORREO)) huecos.correo = texto(d.correo, MAX_CORREO).toLowerCase();
+    if (!Object.keys(huecos).length) return { lista: actual, cliente: existente, creado: false };
+    const puesto = { ...existente, ...huecos, updatedAt: new Date().toISOString() };
+    return { lista: actual.map((c) => (c && c.id === existente.id ? puesto : c)), cliente: puesto, creado: false };
+  }
+
+  if (actual.length >= MAX_CLIENTES) return { lista: actual, cliente: null, creado: false };
+  const nuevo = crearCliente(d);
+  if (!nuevo) return { lista: actual, cliente: null, creado: false };
+  return { lista: [...actual, nuevo], cliente: nuevo, creado: true };
+}
+
 module.exports = {
   CLIENTES_KEY, MAX_CLIENTES, MAX_NOMBRE, MAX_RNC, MAX_TELEFONO, MAX_CORREO, MAX_DIRECCION, MAX_NOTA,
   limpiarCliente, crearCliente, actualizarCliente,
   coincide, buscarClientes, posiblesRepetidos, datosParaDocumento,
+  colaDeTelefono, buscarPorTelefono, registrarDePedido,
 };

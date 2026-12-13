@@ -166,6 +166,9 @@ function desdeOrden(orden, ajustes, productos) {
     cliente: o.customerName,
     clienteDireccion: (o.delivery && o.delivery.direccion) || '',
     clienteTelefono: o.phone,
+    // La ficha de la agenda que el pedido dio de alta. Sin esto, la garantía de lo que se vendió
+    // por WhatsApp no aparecería en la ficha de ese cliente, que es justo donde se busca.
+    clienteId: o.clienteId || '',
     vendedor: (ajustes && ajustes.vendedor) || '',
     condicionPago: (ajustes && ajustes.condicionPago) || '',
     itbisPorciento: tasa,

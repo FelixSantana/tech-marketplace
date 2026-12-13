@@ -18,7 +18,30 @@ function clientIp(req) { const forwarded = req.headers?.['x-forwarded-for'] || r
 async function rateLimitPublic(req) { const bucket = Math.floor(Date.now() / (RATE_WINDOW_SECONDS * 1000)); const key = claveDePedidos(clientIp(req), bucket); const current = await kvGet(key); const count = Number(current?.count || 0) + 1; if (count > RATE_LIMIT) return false; await kvSetEx(key, { count }, RATE_WINDOW_SECONDS + 10); return true; }
 function cleanPhone(value) { return String(value || '').replace(/\D/g, '').slice(0, 20); }
 async function getCatalog() { return (await kvGet(CATALOG_KEY)) || { products: [], settings: {} }; }
-function makeOrder(body, items, source, entrega, cupon) { const subtotal = money(items.reduce((sum, item) => sum + item.subtotal, 0)); const envio = money(entrega && entrega.costo); const descuento = money(cupon && cupon.descuento); const total = money(Math.max(0, subtotal - descuento) + envio); const now = new Date().toISOString(); return { id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, customerName: cleanText(body.customerName || body.name, 120), phone: cleanPhone(body.phone || body.customerPhone), products: items, subtotal, shipping: envio, discount: descuento, coupon: cupon || null, delivery: entrega || { modo: 'coordinado', zonaId: null, zonaNombre: '', direccion: '', costo: 0 }, total, status: 'pending', paymentStatus: 'pending', shippingStatus: 'pending', notes: cleanText(body.notes, 1000), source, inventoryDeducted: false, createdAt: now, updatedAt: now }; }
+function makeOrder(body, items, source, entrega, cupon) { const subtotal = money(items.reduce((sum, item) => sum + item.subtotal, 0)); const envio = money(entrega && entrega.costo); const descuento = money(cupon && cupon.descuento); const total = money(Math.max(0, subtotal - descuento) + envio); const now = new Date().toISOString(); return { id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, customerName: cleanText(body.customerName || body.name, 120), phone: cleanPhone(body.phone || body.customerPhone), products: items, subtotal, shipping: envio, discount: descuento, coupon: cupon || null, delivery: entrega || { modo: 'coordinado', zonaId: null, zonaNombre: '', direccion: '', costo: 0 }, total, status: 'pending', paymentStatus: 'pending', shippingStatus: 'pending', notes: cleanText(body.notes, 1000), source, inventoryDeducted: false, clienteId: cleanText(body.clienteId, 60), createdAt: now, updatedAt: now }; }
+
+// Dar de alta en la agenda al cliente que acaba de pedir.
+//
+// Va en su propio try y DESPUÉS de que el pedido esté construido, nunca antes: el pedido es lo
+// único que esta tienda no se puede permitir perder, así que si la agenda falla —Redis lento, la
+// lista a tope, lo que sea— se pierde el alta del cliente y el pedido sigue adelante. Por eso
+// tampoco se lanza nada desde aquí: se devuelve el id o una cadena vacía.
+//
+// El módulo se carga aquí dentro, igual que los de cotizaciones y facturas: cargado arriba,
+// cualquier problema suyo revienta este archivo entero y con él la creación de pedidos.
+async function registrarCliente(order) {
+  try {
+    const { CLIENTES_KEY: CK, registrarDePedido } = require('../_lib/clientes.cjs');
+    const lista = (await kvGet(CK)) || [];
+    const { lista: nueva, cliente } = registrarDePedido(lista, {
+      nombre: order.customerName,
+      telefono: order.phone,
+      direccion: (order.delivery && order.delivery.direccion) || '',
+    });
+    if (nueva !== lista) await kvSet(CK, nueva);
+    return cliente ? cliente.id : '';
+  } catch (e) { console.error('alta de cliente desde pedido', e); return ''; }
+}
 // Avisar al telefono del dueño. Va al final y en su propio try a proposito: el pedido ya esta
 // guardado y confirmado al cliente, asi que un fallo del servicio de push —o unas claves sin
 // configurar— no puede devolver un error por algo que SI salio bien.
@@ -51,7 +74,7 @@ module.exports = async function handler(req, res) {
     const esFactura = recurso === 'facturas';
     const esCliente = recurso === 'clientes';
     const isPublicCreate = !esCotizacion && !esFactura && !esCliente && req.method === 'POST' && body.source === 'whatsapp_checkout';
-    if (isPublicCreate) { if (!(await rateLimitPublic(req))) return res.status(429).json({ error: 'RATE_LIMIT', message: 'Demasiados pedidos. Intenta nuevamente en un minuto.' }); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2 || phone.length < 8) return res.status(400).json({ error: 'INVALID_CUSTOMER', message: 'Nombre y WhatsApp son obligatorios.' }); const catalog = await getCatalog(); const orders = (await kvGet(ORDERS_KEY)) || []; const items = buildPublicItems(body.products, catalog, reservasDeOrdenes(orders)); const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0); const entrega = resolverEntrega(catalog.settings, body, subtotal); const cupon = resolverCupon(catalog.settings, body.cupon, subtotal); const order = makeOrder({ ...body, customerName, phone }, items, 'whatsapp_checkout', entrega, cupon); orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); try { await kvSet(METRICAS_KEY, registrarEvento((await kvGet(METRICAS_KEY)) || metricasVacias(), 'pedido')); } catch (e) { console.error('metricas pedido', e); } try { await avisarDelPedido(order, catalog, req); } catch (e) { console.error('aviso de pedido', e); } return res.status(201).json({ ok: true, order: { id: order.id, total: order.total, status: order.status } }); }
+    if (isPublicCreate) { if (!(await rateLimitPublic(req))) return res.status(429).json({ error: 'RATE_LIMIT', message: 'Demasiados pedidos. Intenta nuevamente en un minuto.' }); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2 || phone.length < 8) return res.status(400).json({ error: 'INVALID_CUSTOMER', message: 'Nombre y WhatsApp son obligatorios.' }); const catalog = await getCatalog(); const orders = (await kvGet(ORDERS_KEY)) || []; const items = buildPublicItems(body.products, catalog, reservasDeOrdenes(orders)); const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0); const entrega = resolverEntrega(catalog.settings, body, subtotal); const cupon = resolverCupon(catalog.settings, body.cupon, subtotal); const order = makeOrder({ ...body, customerName, phone }, items, 'whatsapp_checkout', entrega, cupon); order.clienteId = await registrarCliente(order); orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); try { await kvSet(METRICAS_KEY, registrarEvento((await kvGet(METRICAS_KEY)) || metricasVacias(), 'pedido')); } catch (e) { console.error('metricas pedido', e); } try { await avisarDelPedido(order, catalog, req); } catch (e) { console.error('aviso de pedido', e); } return res.status(201).json({ ok: true, order: { id: order.id, total: order.total, status: order.status } }); }
     const auth = await requireAdmin(req); if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     // El modulo de cotizaciones se carga AQUI y no arriba, por la misma razon que push-envio:
     // cargado arriba, cualquier problema suyo revienta este archivo entero y con el la creacion
@@ -76,7 +99,11 @@ module.exports = async function handler(req, res) {
     // las mil ordenes enteras.
     if (req.method === 'GET' && req.query && req.query.cupones) return res.status(200).json({ cupones: usosDeCupones(orders) });
     if (req.method === 'GET') return res.status(200).json({ orders });
-    if (req.method === 'POST') { const catalog = await getCatalog(); const items = buildAdminItems(body.products, catalog); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2) return res.status(400).json({ error: 'INVALID_CUSTOMER' }); const order = makeOrder({ ...body, customerName, phone }, items, 'manual'); order.pago = limpiarPago(body.pago); orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); return res.status(201).json({ ok: true, order }); }
+    if (req.method === 'POST') { const catalog = await getCatalog(); const items = buildAdminItems(body.products, catalog); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2) return res.status(400).json({ error: 'INVALID_CUSTOMER' }); const order = makeOrder({ ...body, customerName, phone }, items, 'manual'); order.pago = limpiarPago(body.pago);
+      // Una orden escrita a mano también da de alta a su cliente, salvo que ya se haya elegido
+      // uno de la agenda en el panel: entonces el id viene en el cuerpo y no hay nada que crear.
+      if (!order.clienteId) order.clienteId = await registrarCliente(order);
+      orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); return res.status(201).json({ ok: true, order }); }
     const id = cleanText(body.id, 100); if (!id) return res.status(400).json({ error: 'ORDER_ID_REQUIRED' }); const index = orders.findIndex((o) => o.id === id); if (index < 0) return res.status(404).json({ error: 'ORDER_NOT_FOUND' });
     if (req.method === 'DELETE') { orders.splice(index, 1); await kvSet(ORDERS_KEY, orders); await kvSet(RESERVED_KEY, reservasDeOrdenes(orders)); return res.status(200).json({ ok: true }); }
     if (req.method === 'PUT') {
@@ -84,6 +111,9 @@ module.exports = async function handler(req, res) {
       if (body.customerName !== undefined) next.customerName = cleanText(body.customerName, 120);
       if (body.phone !== undefined) next.phone = cleanPhone(body.phone);
       if (body.notes !== undefined) next.notes = cleanText(body.notes, 1000);
+      // De qué ficha de la agenda salieron estos datos. Se puede cambiar al editar —un pedido
+      // que llegó como "juan" y resulta ser de la ferretería— y se puede vaciar.
+      if (body.clienteId !== undefined) next.clienteId = cleanText(body.clienteId, 60);
       // El pago lo valida el servidor, no el panel: cualquiera con el token puede mandar un
       // PUT a mano, y lo que no puede entrar aqui es una captura incrustada —ver pago.cjs.
       if (body.pago !== undefined) next.pago = limpiarPago(body.pago);
