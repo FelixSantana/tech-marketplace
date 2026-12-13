@@ -8,12 +8,13 @@
 // al catálogo cuando el dueño pulsa Guardar, igual que si lo hubiera escrito. Un importador que
 // publica solo es un importador que publica solo sus errores.
 
-// --- Los suplidores admitidos ---
+const { limpiarSuplidores } = require('./suplidores.cjs');
+
+// --- Los suplidores que vienen en el código ---
 //
-// Es una lista cerrada, y esa es la defensa principal: si el servidor descargara cualquier URL
-// que le pasen, se le podría pedir que leyera direcciones internas del propio Vercel —incluida
-// la de metadatos, que guarda credenciales—. Con lista cerrada, el único destino posible es una
-// tienda que ya decidimos nosotros.
+// Estos son los que necesitan algo que no se puede escribir en un formulario: un patrón para
+// sacar el precio del HTML, o una regla propia para el slug. El dueño puede añadir los suyos
+// desde Ajustes, pero solo si son WooCommerce (ver tablaDeSuplidores y suplidores.cjs).
 //
 // Cada uno dice además EN QUÉ MONEDA cotiza. No se adivina: una página que enseña "$7,231.25"
 // junto a un selector de USD/DOP/EUR no dice cuál está activa, y confundir las dos es publicar
@@ -107,14 +108,34 @@ function textoDeHtml(html) {
     .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 }
 
+// --- La tabla de suplidores de esta tienda ---
+//
+// Los de arriba (código) más los que el dueño añadió en Ajustes. Los del código GANAN: si
+// alguien escribe "dataimport.com" en su lista, se sigue usando la entrada de aquí, con su
+// slugDesde y su moneda ya comprobadas a mano, y no la que vino de unos datos guardados.
+//
+// Se limpia AL LEER, en cada importación, porque el servidor no sanea `settings` al guardar
+// (ver api/_lib/catalog-logic.cjs): lo que hay en el blob pudo escribirlo cualquiera que tuviera
+// el token, en cualquier forma. Un host que no pase limpiarSuplidores no llega hasta aquí.
+function tablaDeSuplidores(extra) {
+  if (!extra || (Array.isArray(extra) && !extra.length)) return SUPLIDORES;
+  const tabla = {};
+  for (const s of limpiarSuplidores(extra)) {
+    // Sin slugDesde ni api: los valores por defecto sirven para /producto/x/, /product/x/ y
+    // /tienda/x/, que es como lo tiene montado prácticamente toda tienda WooCommerce.
+    tabla[s.host] = { nombre: s.nombre, estrategia: 'woocommerce', moneda: s.moneda, deAjustes: true };
+  }
+  return { ...tabla, ...SUPLIDORES };
+}
+
 // --- Qué suplidor es, y qué hay que pedirle ---
-function suplidorDe(url) {
+function suplidorDe(url, extra) {
   let u;
   try { u = new URL(String(url || '')); } catch { return null; }
   // Solo https. Un http: viaja en claro y además abre la puerta a redirecciones a sitios raros.
   if (u.protocol !== 'https:') return null;
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
-  const cfg = SUPLIDORES[host];
+  const cfg = tablaDeSuplidores(extra)[host];
   return cfg ? { host, ruta: u.pathname, cfg } : null;
 }
 
@@ -137,8 +158,11 @@ const apiPorDefecto = (slug, host) => `https://${host}/wp-json/wc/store/v1/produ
 // API salen de los valores por defecto de aquí arriba. Lo que NO se puede saltar es comprobar a
 // mano, con una dirección de verdad de ese suplidor, que la API contesta y que el precio que
 // devuelve es el que se ve en la página; y la moneda nunca se adivina.
-function destinoDe(url) {
-  const s = suplidorDe(url);
+//
+// `extra` son los suplidores de Ajustes (api/_lib/suplidores.cjs). Van aparte y no se guardan
+// en ningún sitio de aquí: cada llamada los vuelve a limpiar.
+function destinoDe(url, extra) {
+  const s = suplidorDe(url, extra);
   if (!s) return null;
   if (s.cfg.estrategia !== 'woocommerce') return { url: `https://${s.host}${s.ruta}`, cfg: s.cfg, tipo: 'html' };
   const slug = (s.cfg.slugDesde || slugPorDefecto)(s.ruta);
@@ -306,6 +330,7 @@ const MENSAJES_AVISO = {
 
 module.exports = {
   SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO,
+  tablaDeSuplidores,
   suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto, fallaDeEstado,
   decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
   ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,

@@ -54,6 +54,41 @@ describe('el aspecto de los campos de formulario', () => {
   });
 });
 
+// La misma trampa, con los desplegables.
+//
+// Un <select> dentro de un .field lo cubre la regla de arriba. Uno fuera —en una fila de lista,
+// con su botón de quitar al lado— no hereda nada y sale con el recuadro blanco del navegador en
+// medio de un panel oscuro. No se ve desde el código: hay que mirarlo. Pasó con la moneda de
+// cada suplidor en Ajustes.
+describe('los desplegables de fuera de un .field se visten a mano', () => {
+  const hojas = ['./skin.css', './admin-overrides.css']
+    .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ');  // los comentarios se cuelan en el selector capturado
+
+  // Reglas cuyo selector acaba en un `select` suelto: `.algo select{...}`. Las clases que se
+  // llaman así (`.status-select`) no cuentan, porque el elemento ya lleva su propio estilo.
+  const reglas = [...hojas.matchAll(/([^{}]*[\s>]select)\s*\{([^}]*)\}/g)]
+    .filter(([, sel]) => !/:focus|\.field\s+select/.test(sel));
+
+  it('hay alguna, o esta prueba no está mirando nada', () => {
+    expect(reglas.length).toBeGreaterThan(0);
+  });
+
+  // Se juntan todas las reglas de un mismo selector: un retoque de maqueta dentro de una
+  // consulta de medios (`.suplidor-fila select{flex:1}`) no tiene por qué repetir el vestido.
+  it('todas dicen su fondo y su color de texto', () => {
+    const porSelector = new Map();
+    for (const [, sel, cuerpo] of reglas) {
+      const clave = sel.trim().replace(/\s+/g, ' ');
+      porSelector.set(clave, (porSelector.get(clave) || '') + ';' + cuerpo);
+    }
+    for (const [sel, cuerpo] of porSelector) {
+      expect(cuerpo, sel).toMatch(/(^|;)\s*background\s*:/);
+      expect(cuerpo, sel).toMatch(/(^|;)\s*color\s*:/);
+    }
+  });
+});
+
 // El minificador reescribe las consultas de medios a sintaxis de rango —(width<=760px)— que no
 // existe antes de Safari 16.4, Chrome 104 ni Firefox 102. Un navegador que no entiende la
 // consulta se salta el bloque ENTERO, y el sitio no tiene ni una consulta clásica: en un iPhone

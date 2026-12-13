@@ -11,7 +11,8 @@ const { put } = require('@vercel/blob');
 const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { buildPathname, blobConfigured, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES } = require('../_lib/upload-logic.cjs');
-const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, SUPLIDORES, MAX_FOTOS } = require('../_lib/importador.cjs');
+const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, tablaDeSuplidores, MAX_FOTOS } = require('../_lib/importador.cjs');
+const { hostLimpio, monedaLimpia, suplidoresDeAjustes, MAX_SUPLIDORES } = require('../_lib/suplidores.cjs');
 const dns = require('node:dns').promises;
 
 const { CATALOG_KEY } = require('../_lib/claves.cjs');
@@ -19,7 +20,13 @@ const TIEMPO_MS = 12000;
 const MAX_PAGINA = 2 * 1024 * 1024;
 const MAX_SALTOS = 3;
 
-const nombresDeSuplidores = () => Object.values(SUPLIDORES).map((s) => s.nombre).join(' y ');
+// Se nombran los que hay DE VERDAD en esta tienda, no una lista fija: el dueño que acaba de
+// añadir su suplidor tiene que verlo en el mensaje, o creerá que no se guardó.
+function nombresDeSuplidores(tabla) {
+  const nombres = Object.values(tabla).map((s) => s.nombre);
+  if (nombres.length <= 1) return nombres[0] || 'ningún suplidor';
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+}
 
 // Comprueba a dónde apunta de verdad un nombre antes de pedirle nada.
 //
@@ -102,7 +109,10 @@ async function copiarFotos(urls) {
 
 const MENSAJES = {
   URL_REQUERIDA: 'Pega la dirección del producto.',
-  SUPLIDOR_NO_ADMITIDO: `Por ahora solo puedo leer de ${nombresDeSuplidores()}.`,
+  HOST_INVALIDO: 'Eso no parece la dirección de una tienda. Pega el enlace completo de un producto, empezando por https://',
+  YA_ESTA: 'Ese suplidor ya está en tu lista.',
+  DEMASIADOS: `No puedes tener más de ${MAX_SUPLIDORES} suplidores.`,
+  NO_ES_WOOCOMMERCE: 'Esa tienda no publica su catálogo de la forma que sé leer. Este importador solo funciona con tiendas hechas en WooCommerce.',
   NO_ENCONTRADO: 'Ese producto ya no está en la página del suplidor.',
   SUPLIDOR_NIEGA: 'El suplidor no deja que un programa lea su página.',
   SUPLIDOR_SATURADO: 'El suplidor recibió demasiadas peticiones seguidas. Prueba en unos minutos.',
@@ -112,6 +122,83 @@ const MENSAJES = {
   DEMASIADAS_REDIRECCIONES: 'La dirección da demasiadas vueltas.',
   RESPUESTA_INVALIDA: 'El suplidor respondió algo que no pude leer.',
 };
+
+// Baja la página del destino y la convierte en borrador. Lanza con una de las claves de MENSAJES.
+async function traerBorrador(destino, settings) {
+  const { bytes } = await traer(destino.url, MAX_PAGINA);
+  const texto = bytes.toString('utf8');
+  if (destino.tipo !== 'json') return desdeHtml(texto, destino.cfg, settings);
+  let datos;
+  try { datos = JSON.parse(texto); } catch { throw new Error('RESPUESTA_INVALIDA'); }
+  const borrador = desdeWoo(datos, destino.cfg, settings);
+  if (!borrador) throw new Error('NO_ENCONTRADO');
+  return borrador;
+}
+
+// La misma traducción de fallo para importar y para probar: el 403 de una protección anti-bots
+// significa lo mismo en los dos sitios, y el consejo también.
+function responderFallo(res, e, nombre, url) {
+  const clave = MENSAJES[e && e.message] ? e.message : 'RESPUESTA_INVALIDA';
+  if (clave === 'RESPUESTA_INVALIDA') console.error('importar', url, e && e.message);
+  // El "no te quiero" lleva instrucciones: es lo único que lo levanta, y no depende de
+  // nosotros. Sin esto el dueño se queda pulsando el botón pensando que es cosa del enlace.
+  if (clave === 'SUPLIDOR_NIEGA') {
+    return res.status(502).json({
+      error: clave,
+      message: `${nombre} está bloqueando las peticiones automáticas, así que no puedo leer esta página.`,
+      ayuda: `No es culpa del enlace: su servidor rechaza a cualquier programa que no tenga autorizado, y esperar no lo arregla. Pídele a ${nombre} que autorice el acceso a su API pública de productos. Mientras tanto, copia los datos a mano.`,
+    });
+  }
+  if (clave === 'NO_ENCONTRADO') return res.status(404).json({ error: clave, message: MENSAJES.NO_ENCONTRADO });
+  return res.status(clave === 'SUPLIDOR_SATURADO' ? 502 : 400).json({ error: clave, message: MENSAJES[clave] });
+}
+
+// --- Probar un suplidor nuevo, antes de guardarlo ---
+//
+// El dueño pega el enlace de un producto cualquiera de la tienda que quiere añadir y esto le
+// dice si se puede leer y QUÉ se leyó. Guardar un host a ciegas y descubrir tres días después
+// que la tienda no tiene API es la forma de que deje de confiar en el importador.
+//
+// No copia fotos ni escribe nada: solo enseña. El host todavía no está en su lista, así que se
+// mete como candidato de usar y tirar en esta misma llamada.
+async function probarSuplidor(res, url, body, settings, yaTiene) {
+  const host = hostLimpio(url);
+  if (!host) return res.status(400).json({ error: 'HOST_INVALIDO', message: MENSAJES.HOST_INVALIDO });
+  // Se mira contra la tabla ENTERA, no solo contra su lista: Data Import y Omega Tech vienen de
+  // fábrica y añadirlos otra vez solo serviría para tapar su configuración buena con una peor.
+  if (tablaDeSuplidores(yaTiene)[host]) return res.status(400).json({ error: 'YA_ESTA', message: MENSAJES.YA_ESTA });
+  if (yaTiene.length >= MAX_SUPLIDORES) return res.status(400).json({ error: 'DEMASIADOS', message: MENSAJES.DEMASIADOS });
+
+  // La moneda de la prueba es provisional: sirve para armar el candidato y nada más. La de
+  // verdad la elige él en el formulario, viendo antes la que declaró la tienda (monedaDeLaTienda).
+  const moneda = monedaLimpia(body && body.moneda) || 'DOP';
+  const destino = destinoDe(url, [{ host, moneda, nombre: host }]);
+  if (!destino) return res.status(400).json({ error: 'HOST_INVALIDO', message: MENSAJES.HOST_INVALIDO });
+
+  let borrador;
+  try {
+    borrador = await traerBorrador(destino, settings);
+  } catch (e) {
+    // Una tienda que no es WooCommerce contesta la API con un 404 o con HTML, y eso aquí no es
+    // un fallo del enlace: es la respuesta a la pregunta que se estaba haciendo.
+    if (e && (e.message === 'NO_ENCONTRADO' || e.message === 'RESPUESTA_INVALIDA')) {
+      return res.status(400).json({ error: 'NO_ES_WOOCOMMERCE', message: MENSAJES.NO_ES_WOOCOMMERCE });
+    }
+    return responderFallo(res, e, host, url);
+  }
+
+  return res.status(200).json({
+    ok: true,
+    host,
+    monedaDeLaTienda: borrador.moneda,
+    producto: {
+      nombre: borrador.nombre,
+      costo: borrador.costo,
+      moneda: borrador.moneda,
+      foto: borrador.fotos[0] || '',
+    },
+  });
+}
 
 module.exports = async function importar(req, res, body) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
@@ -129,35 +216,26 @@ module.exports = async function importar(req, res, body) {
   const url = String((body && body.url) || '').trim();
   if (!url) return res.status(400).json({ error: 'URL_REQUERIDA', message: MENSAJES.URL_REQUERIDA });
 
-  const destino = destinoDe(url);
-  if (!destino) return res.status(400).json({ error: 'SUPLIDOR_NO_ADMITIDO', message: MENSAJES.SUPLIDOR_NO_ADMITIDO });
+  // Los suplidores de Ajustes se vuelven a limpiar en cada llamada: son datos guardados, y el
+  // servidor no los sanea al escribirlos (ver api/_lib/suplidores.cjs).
+  const deAjustes = suplidoresDeAjustes(settings);
+
+  if (body && body.probar) return probarSuplidor(res, url, body, settings, deAjustes);
+
+  const destino = destinoDe(url, deAjustes);
+  if (!destino) {
+    return res.status(400).json({
+      error: 'SUPLIDOR_NO_ADMITIDO',
+      message: `Por ahora solo puedo leer de ${nombresDeSuplidores(tablaDeSuplidores(deAjustes))}.`,
+      ayuda: 'Si compras en otra tienda, añádela en Ajustes → Suplidores.',
+    });
+  }
 
   let borrador;
   try {
-    const { bytes } = await traer(destino.url, MAX_PAGINA);
-    const texto = bytes.toString('utf8');
-    if (destino.tipo === 'json') {
-      let datos;
-      try { datos = JSON.parse(texto); } catch { throw new Error('RESPUESTA_INVALIDA'); }
-      borrador = desdeWoo(datos, destino.cfg, settings);
-      if (!borrador) return res.status(404).json({ error: 'NO_ENCONTRADO', message: MENSAJES.NO_ENCONTRADO });
-    } else {
-      borrador = desdeHtml(texto, destino.cfg, settings);
-    }
+    borrador = await traerBorrador(destino, settings);
   } catch (e) {
-    const clave = MENSAJES[e && e.message] ? e.message : 'RESPUESTA_INVALIDA';
-    if (clave === 'RESPUESTA_INVALIDA') console.error('importar', url, e && e.message);
-    const nombre = destino.cfg.nombre;
-    // El "no te quiero" lleva instrucciones: es lo único que lo levanta, y no depende de
-    // nosotros. Sin esto el dueño se queda pulsando el botón pensando que es cosa del enlace.
-    if (clave === 'SUPLIDOR_NIEGA') {
-      return res.status(502).json({
-        error: clave,
-        message: `${nombre} está bloqueando las peticiones automáticas, así que no puedo leer esta página.`,
-        ayuda: `No es culpa del enlace: su servidor rechaza a cualquier programa que no tenga autorizado, y esperar no lo arregla. Pídele a ${nombre} que autorice el acceso a su API pública de productos. Mientras tanto, copia los datos a mano.`,
-      });
-    }
-    return res.status(clave === 'SUPLIDOR_SATURADO' ? 502 : 400).json({ error: clave, message: MENSAJES[clave] });
+    return responderFallo(res, e, destino.cfg.nombre, url);
   }
 
   const origen = borrador.fotos;

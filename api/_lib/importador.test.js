@@ -6,6 +6,7 @@ const {
   suplidorDe, destinoDe, esDireccionPrivada, decodificar, textoDeHtml,
   metaOpenGraph, precioPorPatron, precioDeVenta, ajustesDeImportacion,
   desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto, fallaDeEstado,
+  tablaDeSuplidores,
 } = require('./importador.cjs');
 
 const AJUSTES = { importacion: { margen: 40, redondeo: 50 } };
@@ -270,6 +271,54 @@ describe('los valores por defecto de un suplidor de WooCommerce', () => {
     } finally {
       delete SUPLIDORES['prueba.example.com'];
     }
+  });
+});
+
+describe('tablaDeSuplidores', () => {
+  const EXTRA = [{ host: 'suplidor-nuevo.example.net', moneda: 'USD', nombre: 'Nuevo' }];
+
+  it('sin nada en Ajustes es exactamente la tabla del código', () => {
+    expect(tablaDeSuplidores()).toBe(SUPLIDORES);
+    expect(tablaDeSuplidores([])).toBe(SUPLIDORES);
+    expect(tablaDeSuplidores(null)).toBe(SUPLIDORES);
+  });
+
+  it('suma los de Ajustes como WooCommerce', () => {
+    const t = tablaDeSuplidores(EXTRA);
+    expect(t['suplidor-nuevo.example.net']).toEqual({
+      nombre: 'Nuevo', estrategia: 'woocommerce', moneda: 'USD', deAjustes: true,
+    });
+    expect(t['dataimport.com'].nombre).toBe('Data Import');
+  });
+
+  // Si no, cualquiera con el token podría cambiar la moneda de Data Import a USD desde los
+  // ajustes y publicar su catálogo a sesenta veces el precio.
+  it('los del código ganan a los de Ajustes', () => {
+    const t = tablaDeSuplidores([{ host: 'dataimport.com', moneda: 'USD', nombre: 'Falso' }]);
+    expect(t['dataimport.com'].nombre).toBe('Data Import');
+    expect(t['dataimport.com'].moneda).toBe('DOP');
+    expect(t['dataimport.com'].estrategia).toBe('woocommerce');
+  });
+
+  it('no deja pasar un host que no es público', () => {
+    const t = tablaDeSuplidores([{ host: '169.254.169.254', moneda: 'DOP' }, { host: 'caja.local', moneda: 'DOP' }]);
+    expect(Object.keys(t).sort()).toEqual(Object.keys(SUPLIDORES).sort());
+  });
+
+  it('suplidorDe reconoce uno de Ajustes, y solo cuando se le pasa', () => {
+    expect(suplidorDe('https://suplidor-nuevo.example.net/producto/x/', EXTRA).host).toBe('suplidor-nuevo.example.net');
+    expect(suplidorDe('https://suplidor-nuevo.example.net/producto/x/')).toBe(null);
+  });
+
+  it('destinoDe de uno de Ajustes apunta a la Store API', () => {
+    const d = destinoDe('https://suplidor-nuevo.example.net/producto/teclado-k552/', EXTRA);
+    expect(d.tipo).toBe('json');
+    expect(d.url).toBe('https://suplidor-nuevo.example.net/wp-json/wc/store/v1/products?slug=teclado-k552');
+    expect(d.cfg.moneda).toBe('USD');
+  });
+
+  it('un http sigue sin valer aunque el host esté en Ajustes', () => {
+    expect(suplidorDe('http://suplidor-nuevo.example.net/producto/x/', EXTRA)).toBe(null);
   });
 });
 

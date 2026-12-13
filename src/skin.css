@@ -592,7 +592,7 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 /* El width:auto es necesario: la regla general de styles.css da width:100% a .btn-primary para
    los formularios, y con flex-basis auto eso se traduce en un botón que se come la fila entera
    y deja el campo de la dirección en un sliver de diez pixeles. */
-.importar-fila .btn-primary{flex:0 0 auto;width:auto;margin-top:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.importar-fila .btn-primary,.importar-fila .btn-secondary{flex:0 0 auto;width:auto;margin-top:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 
 /* El fallo que no se arregla pulsando otra vez se queda a la vista, con la barra en el color
    de peligro: el mensaje volante dura tres segundos y este hay que leerlo entero. */
@@ -609,8 +609,38 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
 .importar-avisos{margin:9px 0 0;padding-left:18px;font-size:11.5px;line-height:1.5;color:#b26a00}
 :root[data-theme="dark"] .importar-avisos{color:#e0a44a}
 
+/* --- Los suplidores que el dueño añade en Ajustes --- */
+.suplidores{margin:-4px 0 4px}
+.suplidor-lista{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:7px}
+.suplidor-fila{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--border);border-radius:11px;background:var(--bg-elev)}
+.suplidor-datos{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.suplidor-datos strong{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suplidor-datos .mono{font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* El select va fuera de un .field, así que no hereda nada: sin estas cuatro propiedades sale
+   con el recuadro blanco crudo del navegador en medio de un panel oscuro. Es la misma trampa
+   que ya cazó una prueba con el correo de Ajustes (src/estilos.test.js). */
+.suplidor-fila select{flex:0 0 auto;width:auto;margin:0;padding:7px 9px;font:inherit;font-size:11.5px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:9px;outline:none}
+.suplidor-fila select:focus{border-color:var(--accent)}
+/* Lo que se encontró al probar: se parece a una tarjeta aparte porque lo de dentro viene de la
+   tienda del suplidor, no de aquí, y porque es una decisión que todavía no se tomó. */
+.suplidor-hallazgo{margin-top:12px;padding:12px 13px;border:1px solid var(--border);border-left:3px solid var(--accent-2);border-radius:0 12px 12px 0;background:var(--bg-elev)}
+.suplidor-hallado{display:flex;align-items:center;gap:11px}
+.suplidor-hallado img{flex:0 0 auto;width:48px;height:48px;object-fit:cover;border-radius:9px;background:var(--surface-2)}
+.suplidor-hallado div{min-width:0;display:flex;flex-direction:column;gap:2px}
+.suplidor-hallado strong{font-size:13px;line-height:1.3}
+.suplidor-hallado .mono{font-size:11.5px;color:var(--text-muted)}
+.suplidor-hallazgo .field{margin-top:11px;margin-bottom:0}
+.suplidor-acciones{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}
+.suplidor-acciones .btn-primary,.suplidor-acciones .btn-secondary{flex:0 0 auto;width:auto;margin-top:0}
+
 @media(max-width:760px){
   .importar-fila{flex-direction:column}
   .importar-fila .field{width:100%}
-  .importar-fila .btn-primary{width:100%;justify-content:center;min-height:44px}
+  .importar-fila .btn-primary,.importar-fila .btn-secondary{width:100%;justify-content:center;min-height:44px}
+  /* En el teléfono el host completo no cabe junto al selector y el botón de quitar: la fila se
+     parte en dos líneas antes que recortar el nombre a tres letras. */
+  .suplidor-fila{flex-wrap:wrap}
+  .suplidor-datos{flex:1 0 100%}
+  .suplidor-fila select{flex:1}
+  .suplidor-acciones .btn-primary,.suplidor-acciones .btn-secondary{flex:1 0 100%;justify-content:center;min-height:44px}
 }
