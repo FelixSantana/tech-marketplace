@@ -1,0 +1,87 @@
+// Los datos del negocio en el lenguaje que Google entiende (schema.org/Store), para el lado
+// del servidor.
+//
+// POR QUE SE MUDO AQUI. Esto se inyectaba desde el navegador, y el comentario que lo explicaba
+// decia: "la portada es un archivo estatico y estos datos viven en la base de datos, que solo se
+// lee al ejecutar; en Vercel el sistema de archivos gana a las reescrituras, asi que `/` no
+// puede pasar por una funcion sin renombrar el HTML del build".
+//
+// Eso dejo de ser cierto: el HTML se renombro a tienda.html justo para eso, y hoy `/` la sirve
+// api/portada. Mientras el bloque siguiera saliendo del navegador, Google solo lo veia en su
+// segunda pasada —la que ejecuta JavaScript y llega dias despues, si llega—. Es decir: el dato
+// que hace que una tienda salga en "tienda de computadoras cerca de mi" era el ultimo en
+// llegar. Ahora viaja en el HTML inicial, igual que la lista de productos.
+//
+// Copia de src/lib/negocioSchema.js, por lo mismo que rutas.cjs y tienda.cjs: `src/` son modulos
+// ES y `api/_lib/` es CommonJS. Una prueba compara las dos copias sobre los mismos ajustes.
+//
+// LO QUE ESTA VACIO NO SE PUBLICA. Un RNC o una direccion inventados no son relleno: son
+// afirmaciones falsas sobre la identidad de un negocio, y ademas Google penaliza los datos
+// estructurados que no se corresponden con lo que se ve en la pagina.
+const { nombreDeTienda } = require('./tienda.cjs');
+
+const COBERTURA_POR_DEFECTO = 'Entrega en todo el país';
+const PAGOS_POR_DEFECTO = ['Efectivo', 'Transferencia', 'Depósito bancario'];
+
+const texto = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+
+// Copia reducida de datosDeNegocio: aqui solo hacen falta los campos que viajan al schema,
+// no los sellos ni el resto de la vitrina.
+function datosDeNegocio(settings) {
+  const n = (settings && settings.negocio) || {};
+  const pagos = Array.isArray(n.pagos) ? n.pagos.map((p) => texto(p, 40)).filter(Boolean) : null;
+  return {
+    rnc: texto(n.rnc, 30),
+    direccion: texto(n.direccion, 160),
+    horario: texto(n.horario, 80),
+    cobertura: n.cobertura === undefined ? COBERTURA_POR_DEFECTO : texto(n.cobertura, 80),
+    correo: texto(n.correo, 120),
+    pagos: pagos || (n.pagos === undefined ? PAGOS_POR_DEFECTO.slice() : []),
+  };
+}
+
+// Un RNC de ceros NO es un RNC: es el marcador que deja un campo sin llenar.
+//
+// La tienda de verdad lleva "000000000000" guardado desde que se instaló. Mientras el bloque se
+// escribía desde el navegador apenas se notaba; en el HTML servido pasa a ser lo primero que
+// Google lee, y es una afirmación falsa sobre la identidad fiscal de un negocio: exactamente lo
+// que el resto de este archivo se cuida de no hacer. Mejor callarlo hasta que haya uno.
+//
+// (En la factura sí se sigue imprimiendo lo que haya: ahí el papel es del dueño y es él quien
+// decide qué pone. Aquí se le está declarando a un tercero.)
+const esRncDeVerdad = (rnc) => /[1-9]/.test(String(rnc || '').replace(/\D/g, ''));
+
+// "Lun a Sáb - 09:00 am a 06:00 pm" es texto libre que escribe el dueño: no se puede convertir a
+// openingHoursSpecification sin adivinar. Se publica tal cual en openingHours, que admite texto.
+function negocioSchema(settings, origen) {
+  const s = settings || {};
+  const n = datosDeNegocio(s);
+  const telefono = String(s.whatsapp || '').replace(/\D/g, '');
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Store',
+    name: nombreDeTienda(s),
+    ...(s.tagline ? { description: s.tagline } : {}),
+    ...(origen ? { url: origen } : {}),
+    ...(s.logo && /^https?:\/\//.test(s.logo) ? { image: s.logo, logo: s.logo } : {}),
+    ...(telefono ? { telephone: `+${telefono}` } : {}),
+    ...(n.correo ? { email: n.correo } : {}),
+    ...(n.horario ? { openingHours: n.horario } : {}),
+    ...(n.pagos && n.pagos.length ? { paymentAccepted: n.pagos.join(', ') } : {}),
+    ...(n.direccion
+      ? { address: { '@type': 'PostalAddress', streetAddress: n.direccion, addressCountry: 'DO' } }
+      : { address: { '@type': 'PostalAddress', addressCountry: 'DO' } }),
+    ...(n.cobertura ? { areaServed: n.cobertura } : {}),
+    // El RNC es el identificador fiscal del negocio. taxID es el campo que le corresponde.
+    ...(esRncDeVerdad(n.rnc) ? { taxID: n.rnc } : {}),
+  };
+}
+
+function valeLaPenaPublicar(settings) {
+  const s = settings || {};
+  const n = datosDeNegocio(s);
+  return !!(String(s.storeName || '').trim() && (s.whatsapp || n.direccion || n.horario || n.correo));
+}
+
+module.exports = { negocioSchema, valeLaPenaPublicar };

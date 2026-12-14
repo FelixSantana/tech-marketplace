@@ -11,6 +11,10 @@
       "destination": "/api/producto?slug=:slug"
     },
     {
+      "source": "/c/:categoria",
+      "destination": "/api/portada?categoria=:categoria"
+    },
+    {
       "source": "/admin",
       "destination": "/admin.html"
     },

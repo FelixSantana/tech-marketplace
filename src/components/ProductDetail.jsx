@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getStockQty, getProductImages, hasVariants, getVariants, getVariant, getMinPrice } from '../hooks/useCatalog';
 import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo, MAX_POR_ENCARGO } from '../lib/vitrina';
 import { rutaProducto } from '../lib/rutas';
+import { rutaCategoria } from '../lib/categorias';
 import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
 
 const variantStock = (v) => Math.max(0, Math.floor(Number(v?.stockQty) || 0));
@@ -78,8 +79,13 @@ export default function ProductDetail({ product, settings, onClose, onAddCart, o
           )}
         </div>
         <div className="detail-body">
-          {product.category && <div className="detail-cat">{product.category}</div>}
-          <div className="detail-name">{product.name}</div>
+          {/* La categoria es un enlace a su pagina: es la forma de ver "las otras laptops" sin
+              cerrar la ficha y volver a buscar. El servidor pinta el mismo enlace. */}
+          {product.category && <div className="detail-cat"><a href={rutaCategoria(product.category)}>{product.category}</a></div>}
+          {/* El h1 de /p/<slug>. Era un div, asi que esa pagina no declaraba su tema en
+              ninguna parte del marcado. El servidor pinta el mismo h1 con la misma clase en el
+              HTML que sirve, para que el rastreador y el visitante vean lo mismo. */}
+          <h1 className="detail-name">{product.name}</h1>
           {product.description ? <div className="detail-desc">{product.description}</div> : <div className="detail-desc">Sin descripción.</div>}
           {/* El estado va pegado a la garantia: las dos responden a la misma duda de quien compra
               usado, y separarlas obliga a buscar la segunda despues de leer la primera. */}

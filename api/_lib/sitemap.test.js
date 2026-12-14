@@ -114,3 +114,65 @@ describe('las dos copias del slug', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Las categorías y la fecha de cambio
+// ---------------------------------------------------------------------------
+
+const conCategorias = {
+  products: [
+    { id: 'p_1_aaaaaa', name: 'Dell Latitude 3190', category: 'Laptops' },
+    { id: 'p_2_bbbbbb', name: 'HP ProBook', category: 'Laptops', updatedAt: '2026-11-20T14:00:00.000Z' },
+    { id: 'p_3_cccccc', name: 'HP 200 G4', category: 'ALL IN ONE' },
+    { id: 'p_4_dddddd', name: 'Cable HDMI' },
+  ],
+};
+
+describe('las páginas de categoría en el mapa', () => {
+  const xml = construirSitemap(conCategorias, BASE, Date.parse('2026-12-14T10:00:00Z'));
+
+  // Son las que responden a lo que la gente escribe de verdad: "laptops", no un numero de modelo.
+  it('cada categoría tiene su entrada', () => {
+    expect(xml).toContain(`<loc>${BASE}/c/laptops</loc>`);
+    expect(xml).toContain(`<loc>${BASE}/c/all-in-one</loc>`);
+  });
+
+  it('una sola vez, aunque la compartan varios productos', () => {
+    expect((xml.match(/\/c\/laptops/g) || []).length).toBe(1);
+  });
+
+  it('el producto sin categoría no inventa ninguna', () => {
+    expect((xml.match(/<loc>[^<]*\/c\//g) || []).length).toBe(2);
+  });
+
+  it('la portada, las dos categorías y los cuatro productos', () => {
+    expect((xml.match(/<url>/g) || []).length).toBe(1 + 2 + 4);
+  });
+});
+
+describe('la fecha de cambio de cada producto', () => {
+  const AHORA = Date.parse('2026-12-14T10:00:00Z');
+  const xml = construirSitemap(conCategorias, BASE, AHORA);
+
+  it('el producto que la guarda la publica', () => {
+    expect(xml).toMatch(/<loc>[^<]*\/p\/hp-probook-bbbbbb<\/loc>\n\s*<lastmod>2026-11-20<\/lastmod>/);
+  });
+
+  // Antes se ponia la de hoy cuando el producto no la guardaba —y no la guardaba ninguno—, asi
+  // que el mapa le decia a Google cada dia que los 39 productos habian cambiado ese mismo dia.
+  // Eso no es un dato de mas: es una señal falsa, y Google deja de hacer caso al campo.
+  it('el que no la guarda no se inventa la de hoy', () => {
+    expect(xml).toMatch(/<loc>[^<]*\/p\/dell-latitude-3190-aaaaaa<\/loc>\n\s*<\/url>/);
+  });
+
+  it('solo hay tres fechas: la portada y las dos categorías se arman al vuelo, más el producto que la trae', () => {
+    expect((xml.match(/<lastmod>/g) || []).length).toBe(4);
+    expect((xml.match(/<lastmod>2026-12-14<\/lastmod>/g) || []).length).toBe(3);
+  });
+
+  it('una fecha ilegible se calla en vez de publicar basura', () => {
+    const roto = construirSitemap({ products: [{ id: 'p_1_aaaaaa', name: 'X', updatedAt: 'ayer por la tarde' }] }, BASE, AHORA);
+    expect(roto).toContain(`<loc>${BASE}/p/x-aaaaaa</loc>`);
+    expect((roto.match(/<lastmod>/g) || []).length).toBe(1);
+  });
+});

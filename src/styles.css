@@ -20,7 +20,10 @@
   .search-box input{background:transparent;border:none;outline:none;color:var(--text);font-size:14px;width:100%;}
   .search-box input::placeholder{color:var(--text-muted);} .search-box svg{flex-shrink:0;opacity:0.6;}
   .chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 24px 6px;max-width:1180px;margin:0 auto;position:relative;z-index:1;}
-  .chip{padding:7px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);font-size:13px;font-weight:500;transition:all .15s ease;}
+  /* Los chips son <a> y no <button> desde que cada categoria tiene su propia direccion. Un
+     enlace llega subrayado y como caja en linea, asi que hay que devolverle la pinta de boton:
+     el resto del estilo ya iba por clase y no cambio. */
+  .chip{padding:7px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);font-size:13px;font-weight:500;transition:all .15s ease;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer;}
   .chip:hover{border-color:var(--accent);color:var(--text);} .chip.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
   main{max-width:1180px;margin:0 auto;padding:18px 24px 90px;position:relative;z-index:1;}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:14px;}

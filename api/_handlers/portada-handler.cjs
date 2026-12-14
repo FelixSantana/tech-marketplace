@@ -3,10 +3,17 @@
 const ARCHIVO_TIENDA = 'tienda.html';
 const { kvGet, kvConfigured } = require('../_lib/kv.cjs');
 const { inyectarPortada } = require('../_lib/portada-html.cjs');
+const { buscarCategoria } = require('../_lib/categorias.cjs');
 const { CATALOG_KEY } = require('../_lib/claves.cjs');
 
 // Sirve la portada con los productos ya dentro del HTML, para que un rastreador que no ejecuta
 // JavaScript vea de que va esta tienda. El por que esta en portada-html.cjs.
+//
+// TAMBIEN SIRVE /c/<categoria>, por la reescritura de vercel.json. Esa pagina es la misma portada
+// con el catalogo filtrado, asi que compartir funcion es lo natural; y ademas no habria otra
+// opcion: el plan Hobby de Vercel admite doce funciones por despliegue y esta tienda va por
+// once. Al pasarse, el despliegue deja de salir en silencio mientras produccion sigue sirviendo
+// el anterior —ya paso una vez, y por eso robots.txt y sitemap.xml comparten api/seo—.
 //
 // ESTA FUNCION ESTA EN EL CAMINO DE TODAS LAS VISITAS. Es la unica de la tienda de la que eso
 // se puede decir, asi que cada paso tiene su salida: si no se puede leer el HTML se redirige al
@@ -43,7 +50,25 @@ module.exports = async function handler(req, res) {
   try {
     const catalog = await kvGet(CATALOG_KEY);
     if (!catalog) return res.end(html);
-    return res.end(inyectarPortada(html, { catalog, base }));
+
+    const pedida = String((req.query && req.query.categoria) || '').trim();
+    if (!pedida) return res.end(inyectarPortada(html, { catalog, base }));
+
+    // Categoria que no existe: 404 DE VERDAD, por lo mismo que en la ficha de producto. Un 200
+    // con el catalogo entero dentro es un "404 blando": Google indexa la direccion como si
+    // fuera buena y la tienda acumula direcciones fantasma que compiten con las de verdad. Pasa
+    // en cuanto el dueño renombra una categoria y alguien abre el enlace viejo.
+    //
+    // Se sigue devolviendo la aplicacion entera para que el visitante vea el catalogo en vez de
+    // una pagina en blanco: solo cambian el codigo y el noindex, que es lo que leen los
+    // rastreadores. La aplicacion, al montar, ya se encarga de volver a la portada.
+    const categoria = buscarCategoria(catalog.products, pedida);
+    if (!categoria) {
+      res.statusCode = 404;
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');
+      return res.end(inyectarPortada(html, { catalog, base }).replace('</head>', '<meta name="robots" content="noindex" />\n</head>'));
+    }
+    return res.end(inyectarPortada(html, { catalog, base, categoria }));
   } catch (e) {
     console.error('portada: no se pudo inyectar el catalogo', e);
     return res.end(html);

@@ -49,7 +49,8 @@ describe('los productos en el HTML de la portada', () => {
 
   it('van dentro de #root, para que React los sustituya', () => {
     // Fuera de #root se quedarian para siempre y el visitante veria el catalogo dos veces.
-    expect(html).toMatch(/<div id="root"><div class="grid">/);
+    expect(html).toMatch(/<div id="root"><header class="hero">/);
+    expect(html).toMatch(/<main><div class="grid">/);
   });
 
   it('con el precio y la moneda de la tienda', () => {
@@ -149,9 +150,13 @@ describe('cuando algo no cuadra', () => {
     }
   });
 
-  it('sin productos deja #root vacío, como estaba', () => {
-    const vacia = inyectarPortada(HTML, { catalog: { settings: {}, products: [] }, base: BASE });
-    expect(vacia).toContain('<div id="root"></div>');
+  // Una tienda recien instalada no tiene nada que listar, pero sigue teniendo nombre: el
+  // encabezado se pinta igual, y lo que no se pinta es la rejilla ni los chips.
+  it('sin productos no pinta ni rejilla ni categorías', () => {
+    const vacia = inyectarPortada(HTML, { catalog: { settings: { storeName: 'Tienda' }, products: [] }, base: BASE });
+    expect(vacia).toContain('<h1 class="brand-name">Tienda</h1>');
+    expect(vacia).not.toContain('class="grid"');
+    expect(vacia).not.toContain('class="chips"');
   });
 });
 
@@ -195,5 +200,115 @@ describe('el escaparate en el HTML servido', () => {
     // Suponer "nuevo" por defecto en una tienda de usados seria mentir en los resultados.
     const porNombre = (n) => lista.itemListElement.find((e) => e.item.name === n).item;
     expect(porNombre('Normal').itemCondition).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// El encabezado y los enlaces de categoría
+// ---------------------------------------------------------------------------
+
+const CON_CATEGORIAS = {
+  settings: { storeName: 'Synaptic Tech', tagline: 'Tecnología al alcance de tu bolsillo', currency: 'RD$', whatsapp: '18095551234', negocio: { direccion: 'Calle Villa Bendición #2', horario: 'Lun a Sáb - 09:00 am a 06:00 pm' } },
+  products: [
+    { id: 'p_1_aaaaaa', name: 'Dell Latitude 3190', price: 12500, category: 'Laptops' },
+    { id: 'p_2_bbbbbb', name: 'HP ProBook', price: 15000, category: 'Laptops' },
+    { id: 'p_3_cccccc', name: 'Mouse Logitech', price: 700, category: 'Mouse' },
+    { id: 'p_4_dddddd', name: 'HP 200 G4', price: 22000, category: 'ALL IN ONE' },
+  ],
+};
+
+describe('el encabezado de la portada', () => {
+  const portada = inyectarPortada(HTML, { catalog: CON_CATEGORIAS, base: BASE });
+
+  // Antes no habia ningun h1 en el HTML servido: la pagina no declaraba de que trata en
+  // ninguna parte del marcado, solo las tarjetas con sus h2.
+  it('lleva un h1 con el nombre de la tienda', () => {
+    expect(portada).toContain('<h1 class="brand-name">Synaptic Tech</h1>');
+  });
+
+  it('y el lema debajo, con las mismas clases que pinta React', () => {
+    expect(portada).toContain('<div class="tagline">Tecnología al alcance de tu bolsillo</div>');
+  });
+
+  it('enlaza cada categoría, que es lo que hace que esas páginas se puedan descubrir', () => {
+    expect(portada).toContain('href="/c/laptops"');
+    expect(portada).toContain('href="/c/mouse"');
+    expect(portada).toContain('href="/c/all-in-one"');
+  });
+
+  it('con "Todos" marcado como activo', () => {
+    expect(portada).toContain('<a class="chip active" href="/">Todos</a>');
+  });
+
+  it('publica los datos del negocio para la búsqueda local', () => {
+    // Se inyectaban desde el navegador, asi que Google solo los veia en su segunda pasada.
+    expect(portada).toContain('"@type":"Store"');
+    expect(portada).toContain('Calle Villa Bendición #2');
+  });
+
+  it('el título sale de los ajustes y no del que trae el build', () => {
+    expect(portada).toContain('<title>Synaptic Tech — Tecnología al alcance de tu bolsillo</title>');
+    expect(portada).not.toContain('<title>Mi tienda</title>');
+  });
+
+  it('con su canónica apuntando a la portada', () => {
+    expect(portada).toContain(`<link rel="canonical" href="${BASE}/" />`);
+  });
+});
+
+describe('la página de una categoría', () => {
+  const laptops = inyectarPortada(HTML, { catalog: CON_CATEGORIAS, base: BASE, categoria: 'Laptops' });
+
+  it('solo lista los productos de esa categoría', () => {
+    expect(laptops).toContain('Dell Latitude 3190');
+    expect(laptops).toContain('HP ProBook');
+    expect(laptops).not.toContain('Mouse Logitech');
+    expect(laptops).not.toContain('HP 200 G4');
+  });
+
+  // La pagina trata de las laptops, no del negocio: por eso el h1 es la categoria y el nombre
+  // de la tienda baja a la linea de debajo. Header.jsx hace exactamente lo mismo.
+  it('el h1 es la categoría', () => {
+    expect(laptops).toContain('<h1 class="brand-name">Laptops</h1>');
+    expect(laptops).toContain('<div class="tagline">Synaptic Tech</div>');
+  });
+
+  it('el título empieza por la categoría, que es la palabra que se buscó', () => {
+    expect(laptops).toContain('<title>Laptops — Synaptic Tech</title>');
+  });
+
+  it('la canónica y og:url apuntan a la categoría y no a la portada', () => {
+    expect(laptops).toContain(`<link rel="canonical" href="${BASE}/c/laptops" />`);
+    expect(laptops).toContain(`content="${BASE}/c/laptops"`);
+  });
+
+  it('la descripción dice la categoría y cuántos hay', () => {
+    expect(descripcionDePortada(CON_CATEGORIAS, 'Laptops')).toBe('Laptops en Synaptic Tech. 2 productos disponibles para pedir por WhatsApp.');
+  });
+
+  it('lleva la miga de pan, para que Google enseñe Inicio › Laptops', () => {
+    expect(laptops).toContain('"@type":"BreadcrumbList"');
+    expect(laptops).toContain(`"item":"${BASE}/c/laptops"`);
+  });
+
+  // Repetir el negocio en las doce categorias no suma: diluye. La portada es su sitio.
+  it('no repite los datos del negocio', () => {
+    expect(laptops).not.toContain('"@type":"Store"');
+  });
+
+  it('su chip sale marcado y el de Todos no', () => {
+    expect(laptops).toContain('<a class="chip active" href="/c/laptops">Laptops</a>');
+    expect(laptops).toContain('<a class="chip" href="/">Todos</a>');
+  });
+
+  it('la lista estructurada también va filtrada', () => {
+    const lista = listaEstructurada(CON_CATEGORIAS, BASE, 'Laptops');
+    expect(lista.numberOfItems).toBe(2);
+    expect(lista.name).toBe('Laptops');
+    expect(lista.itemListElement.map((e) => e.item.name)).toEqual(['Dell Latitude 3190', 'HP ProBook']);
+  });
+
+  it('una categoría sin productos no revienta', () => {
+    expect(() => inyectarPortada(HTML, { catalog: CON_CATEGORIAS, base: BASE, categoria: 'Televisores' })).not.toThrow();
   });
 });
