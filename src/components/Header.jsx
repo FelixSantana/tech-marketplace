@@ -18,7 +18,11 @@ export default function Header({ settings, theme, onToggleTheme, searchTerm, set
               {encabezado ? (
                 <>
                   <h1 className="brand-name">{encabezado}</h1>
-                  <div className="tagline">{tienda}</div>
+                  {/* Clase propia porque el renglon de debajo pasa a ser otra cosa: en la
+                      portada es el lema, que en telefono se calla porque roba la unica fila
+                      util; aqui es el NOMBRE DEL NEGOCIO, y callarlo deja al visitante en una
+                      pagina que dice "Laptops" sin decirle de quien son. */}
+                  <div className="tagline tagline-tienda">{tienda}</div>
                 </>
               ) : (
                 <>

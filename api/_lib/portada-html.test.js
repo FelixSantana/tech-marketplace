@@ -228,6 +228,8 @@ describe('el encabezado de la portada', () => {
 
   it('y el lema debajo, con las mismas clases que pinta React', () => {
     expect(portada).toContain('<div class="tagline">Tecnología al alcance de tu bolsillo</div>');
+    // El lema NO lleva la clase del nombre: en telefono se calla, que es lo de siempre.
+    expect(portada).not.toContain('tagline-tienda');
   });
 
   it('enlaza cada categoría, que es lo que hace que esas páginas se puedan descubrir', () => {
@@ -270,7 +272,9 @@ describe('la página de una categoría', () => {
   // de la tienda baja a la linea de debajo. Header.jsx hace exactamente lo mismo.
   it('el h1 es la categoría', () => {
     expect(laptops).toContain('<h1 class="brand-name">Laptops</h1>');
-    expect(laptops).toContain('<div class="tagline">Synaptic Tech</div>');
+    // Con su clase propia: en telefono el lema se calla y el nombre del negocio no, porque
+    // sin el la pagina diria "Laptops" sin decir de quien.
+    expect(laptops).toContain('<div class="tagline tagline-tienda">Synaptic Tech</div>');
   });
 
   it('el título empieza por la categoría, que es la palabra que se buscó', () => {
