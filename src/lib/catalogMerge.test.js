@@ -97,3 +97,29 @@ describe('mergeProductEdit — productos nuevos y casos raros', () => {
     expect(buscar(r, 'p1')).toMatchObject({ description: 'x', stockQty: 5 });
   });
 });
+
+// El mapa del sitio publica esta fecha como lastmod. Mientras nadie la guardaba, publicaba la de
+// hoy para todos los productos, cada dia: una señal falsa que Google acaba ignorando.
+describe('la fecha de cambio', () => {
+  const AHORA = Date.parse('2026-12-14T10:00:00Z');
+
+  it('se sella al editar un producto', () => {
+    const r = mergeProductEdit([{ id: 'p1', name: 'Viejo', price: 100 }], { id: 'p1', original: { id: 'p1', name: 'Viejo', price: 100 }, data: { name: 'Nuevo', price: 120 }, ahora: AHORA });
+    expect(r[0].updatedAt).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('y también al dar uno de alta', () => {
+    const r = mergeProductEdit([], { id: 'p9', original: null, data: { name: 'Recién llegado', price: 50 }, ahora: AHORA });
+    expect(r[0].updatedAt).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('pisa la que tenía: lo que importa es cuándo cambió la última vez', () => {
+    const r = mergeProductEdit([{ id: 'p1', name: 'X', updatedAt: '2020-01-01T00:00:00.000Z' }], { id: 'p1', original: null, data: { name: 'Y' }, ahora: AHORA });
+    expect(r[0].updatedAt).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('sin pasarle la hora usa la del reloj', () => {
+    const r = mergeProductEdit([], { id: 'p1', original: null, data: { name: 'X' } });
+    expect(Number.isNaN(Date.parse(r[0].updatedAt))).toBe(false);
+  });
+});

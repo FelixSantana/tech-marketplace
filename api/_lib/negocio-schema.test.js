@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { negocioSchema, valeLaPenaPublicar } from './negocioSchema';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
 
 const COMPLETO = {
   storeName: 'Repuestos La Romana',
@@ -78,5 +81,24 @@ describe('valeLaPenaPublicar', () => {
     for (const vacio of [{}, null, undefined, { storeName: 'T' }, { storeName: '', whatsapp: '18090000000' }]) {
       expect(valeLaPenaPublicar(vacio)).toBe(false);
     }
+  });
+});
+
+// Un RNC de ceros es el marcador que deja un campo sin llenar, no un RNC. La tienda de verdad lo
+// lleva asi desde que se instalo, y en el HTML servido pasa a ser lo primero que Google lee.
+describe('el RNC de relleno', () => {
+  it('no se publica si son todo ceros', () => {
+    const s = negocioSchema({ ...COMPLETO, negocio: { ...COMPLETO.negocio, rnc: '000000000000' } }, 'https://x.do');
+    expect('taxID' in s).toBe(false);
+  });
+
+  it('tampoco con guiones entre los ceros', () => {
+    const s = negocioSchema({ ...COMPLETO, negocio: { ...COMPLETO.negocio, rnc: '0-00-00000-0' } }, 'https://x.do');
+    expect('taxID' in s).toBe(false);
+  });
+
+  it('pero uno de verdad sí', () => {
+    const s = negocioSchema(COMPLETO, 'https://x.do');
+    expect(s.taxID).toBe('1-31-12345-6');
   });
 });

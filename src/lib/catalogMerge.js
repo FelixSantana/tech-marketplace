@@ -8,9 +8,18 @@
 
 const entero = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
-export function mergeProductEdit(freshProducts, { id, original, data }) {
+export function mergeProductEdit(freshProducts, { id, original, data, ahora = Date.now() }) {
   const fresh = freshProducts.find((p) => p.id === id);
-  const siguiente = { ...(fresh || {}), ...data, id };
+  // La fecha del cambio, que es lo que el mapa del sitio publica como lastmod.
+  //
+  // No la guardaba nadie, asi que el mapa ponia la de hoy para los 39 productos —cada dia—, y
+  // eso le dice a Google algo que no es verdad. Se sella aqui, que es por donde pasan el alta y
+  // la edicion de un producto, tambien cuando los datos los trajo el importador: ese rellena el
+  // formulario y el guardado es el mismo.
+  //
+  // En ISO y no en milisegundos: se lee de un vistazo al mirar el catalogo en crudo, que es lo
+  // que hace falta cuando algo va mal.
+  const siguiente = { ...(fresh || {}), ...data, id, updatedAt: new Date(ahora).toISOString() };
 
   // Sin variantes en lo que manda el formulario, el producto deja de tenerlas. Antes se
   // conservaban las viejas porque el formulario simplemente omitia el campo.

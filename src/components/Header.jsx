@@ -1,6 +1,7 @@
 import { nombreDeTienda } from '../lib/tienda';
 
-export default function Header({ settings, theme, onToggleTheme, searchTerm, setSearchTerm, cartCount = 0, cartTotal = 0, onOpenCart }) {
+export default function Header({ settings, theme, onToggleTheme, searchTerm, setSearchTerm, cartCount = 0, cartTotal = 0, onOpenCart, encabezado = '' }) {
+  const tienda = nombreDeTienda(settings);
   return (
     <>
       <header className="hero">
@@ -8,10 +9,23 @@ export default function Header({ settings, theme, onToggleTheme, searchTerm, set
           <div className="brand">
             <div className="mark">{settings.logo ? <img src={settings.logo} alt="Logo" /> : 'ST'}</div>
             <div>
-              {/* El h1 de la tienda. No habia ninguno: la pagina entera no declaraba de que
-                  trata. El nombre del negocio es lo que corresponde en una portada de catalogo. */}
-              <h1 className="brand-name">{nombreDeTienda(settings)}</h1>
-              <div className="tagline">{settings.tagline || ''}</div>
+              {/* El h1 de la pagina. No habia ninguno: la pagina entera no declaraba de que
+                  trata. El nombre del negocio es lo que corresponde en una portada de catalogo.
+                  En /c/<categoria> manda la categoria: esa pagina trata de las laptops, no del
+                  negocio, y el nombre baja a parrafo para que no haya dos h1. Lo que se ve es lo
+                  mismo —el estilo va por clase— y el servidor pinta esto igual en el HTML que
+                  sirve, para que no cambie nada al montar React. */}
+              {encabezado ? (
+                <>
+                  <h1 className="brand-name">{encabezado}</h1>
+                  <div className="tagline">{tienda}</div>
+                </>
+              ) : (
+                <>
+                  <h1 className="brand-name">{tienda}</h1>
+                  <div className="tagline">{settings.tagline || ''}</div>
+                </>
+              )}
             </div>
           </div>
 

@@ -8,6 +8,7 @@
 // el mapa sin que nadie se acuerde de añadirlo, que es justo el tipo de tarea que no se hace.
 
 const { slugProducto } = require('./rutas.cjs');
+const { categoriasDeProductos, rutaCategoria } = require('./categorias.cjs');
 
 // Los cinco caracteres que XML no admite sueltos. Un nombre con & o con comillas —"Mouse & Pad",
 // "Laptop 15\"— romperia el documento entero y Google lo descartaria completo, no solo esa linea.
@@ -28,14 +29,30 @@ function urlDe(loc, lastmod) {
 
 // `base` es el origen del despliegue, sin barra final. Las URLs de un mapa tienen que ser
 // absolutas y del mismo dominio que lo sirve, o Google ignora las que no cuadren.
+// La fecha del producto, o NINGUNA.
+//
+// Antes se ponia la de hoy cuando el producto no guardaba `updatedAt` —y no lo guardaba ninguno,
+// porque nada lo escribia—. El resultado era un mapa que cada dia le decia a Google que los 39
+// productos habian cambiado ese mismo dia. Eso no es un dato de mas: es una señal falsa, y
+// Google la castiga dejando de hacer caso al campo entero.
+//
+// Sin fecha, Google decide por su cuenta cuando volver, que es exactamente lo que debe pasar
+// mientras no haya un dato de verdad. Los productos que se editen de ahora en adelante si lo
+// traen: lo sella mergeProductEdit al guardar.
+const fechaDe = (p) => soloFecha(p.updatedAt);
+
 function construirSitemap(catalog, base, ahora = Date.now()) {
   const raiz = String(base || '').replace(/\/+$/, '');
-  const productos = (catalog && Array.isArray(catalog.products) ? catalog.products : [])
-    .filter((p) => p && p.id && p.name);
-  const fecha = soloFecha(ahora);
+  const todos = (catalog && Array.isArray(catalog.products) ? catalog.products : []);
+  const productos = todos.filter((p) => p && p.id && p.name);
   const urls = [
-    urlDe(`${raiz}/`, fecha),
-    ...productos.map((p) => urlDe(`${raiz}/p/${slugProducto(p)}`, soloFecha(p.updatedAt || ahora))),
+    // La portada si lleva la fecha de hoy, y es verdad: se arma al vuelo con el catalogo que
+    // haya en ese momento.
+    urlDe(`${raiz}/`, soloFecha(ahora)),
+    // Las paginas de categoria. Son las que responden a lo que la gente escribe de verdad
+    // —"laptops", no un numero de modelo—, asi que van antes que las fichas.
+    ...categoriasDeProductos(todos).map((c) => urlDe(`${raiz}${rutaCategoria(c.nombre)}`, soloFecha(ahora))),
+    ...productos.map((p) => urlDe(`${raiz}/p/${slugProducto(p)}`, fechaDe(p))),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }

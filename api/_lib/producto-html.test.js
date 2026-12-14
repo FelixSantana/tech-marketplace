@@ -72,7 +72,9 @@ describe('inyectarMetaProducto', () => {
   const salida = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/dell-latitude-3190-era4q' });
 
   it('pone el titulo del producto y quita el de la portada', () => {
-    expect(salida).toContain('<title>Dell Latitude 3190 — Synaptic Tech</title>');
+    // Con la categoria detras: "Dell Latitude 3190" no contiene ninguna de las palabras que la
+    // gente escribe de verdad en el buscador, y "Laptops" si. Las reglas estan en titulos.cjs.
+    expect(salida).toContain('<title>Dell Latitude 3190 · Laptops — Synaptic Tech</title>');
     expect(salida).not.toContain('<title>Synaptic Tech — Catálogo</title>');
   });
 
@@ -105,8 +107,7 @@ describe('inyectarMetaProducto', () => {
     expect(datos.offers).toMatchObject({ price: 7500, priceCurrency: 'DOP', availability: 'https://schema.org/InStock' });
   });
 
-  it('deja intacto el resto del HTML, incluido el punto de montaje de la aplicacion', () => {
-    expect(salida).toContain('<div id="root"></div>');
+  it('deja intacto el resto del HTML', () => {
     expect(salida).toContain('<meta charset="UTF-8" />');
   });
 
@@ -115,5 +116,88 @@ describe('inyectarMetaProducto', () => {
     const s = inyectarMetaProducto(html, { producto: conComillas, settings, base: BASE, ruta: '/p/x' });
     expect(s).toContain('&quot;');
     expect(meta(s, 'og:title')).not.toContain('"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// El cuerpo de la ficha
+// ---------------------------------------------------------------------------
+//
+// Durante un tiempo esto solo escribia etiquetas del <head>: la ficha llegaba con el #root
+// vacio, 5 KB contra los 45 de la portada, sin su nombre, su precio ni un solo encabezado.
+
+describe('el cuerpo de la ficha', () => {
+  const salida = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/dell-latitude-3190-era4q' });
+
+  it('va dentro de #root, para que React lo sustituya al montar', () => {
+    expect(salida).toMatch(/<div id="root"><div class="overlay">/);
+    expect(salida).not.toContain('<div id="root"></div>');
+  });
+
+  it('el nombre del producto es el h1 de la página', () => {
+    expect(salida).toContain('<h1 class="detail-name">Dell Latitude 3190</h1>');
+  });
+
+  it('con la descripción, la garantía y el precio escritos', () => {
+    expect(salida).toContain('Procesador Pentium, 8GB RAM');
+    expect(salida).toContain('Garantía: 3 meses');
+    expect(salida).toContain('RD$ 7,500');
+  });
+
+  it('enlaza su categoría y la portada: son la única salida sin JavaScript', () => {
+    expect(salida).toContain('<a href="/c/laptops">Laptops</a>');
+    expect(salida).toContain('<a href="/">Ver todo el catálogo de Synaptic Tech</a>');
+  });
+
+  it('usa las mismas clases que ProductDetail, para que el parpadeo se parezca a lo que queda', () => {
+    expect(salida).toContain('class="panel detail-panel"');
+    expect(salida).toContain('class="detail-body"');
+    expect(salida).toContain('class="detail-price mono"');
+  });
+
+  it('lleva la miga de pan: Inicio › Laptops › el producto', () => {
+    expect(salida).toContain('"@type":"BreadcrumbList"');
+    expect(salida).toContain(`"name":"Laptops","item":"${BASE}/c/laptops"`);
+    expect(salida).toContain('"position":3');
+  });
+
+  it('un producto sin categoría deja la miga en dos escalones', () => {
+    const suelto = inyectarMetaProducto(html, { producto: { ...laptop, category: '' }, settings, base: BASE, ruta: '/p/x' });
+    expect(suelto).toContain('"position":2,"name":"Dell Latitude 3190"');
+    expect(suelto).not.toContain('class="detail-cat"');
+  });
+
+  // El respaldo /og.jpg es el logo de la tienda. En el hueco de la foto del producto confunde
+  // mas de lo que ayuda: ahi no se pinta ninguna.
+  it('no pinta el logo de la tienda donde va la foto del producto', () => {
+    const sinFoto = inyectarMetaProducto(html, { producto: conFotoIncrustada, settings, base: BASE, ruta: '/p/x' });
+    expect(sinFoto).toContain('<div class="placeholder">Sin imagen</div>');
+    expect(sinFoto).not.toContain(`<img src="${BASE}/og.jpg"`);
+    // En og:image si va, que es para lo que existe el respaldo.
+    expect(meta(sinFoto, 'og:image')).toBe(`${BASE}/og.jpg`);
+  });
+
+  it('escapa el nombre tambien en el cuerpo', () => {
+    const conComillas = inyectarMetaProducto(html, { producto: { ...laptop, name: 'Dell <b>Pro</b>' }, settings, base: BASE, ruta: '/p/x' });
+    expect(conComillas).toContain('<h1 class="detail-name">Dell &lt;b&gt;Pro&lt;/b&gt;</h1>');
+  });
+
+  it('un producto por encargo dice su plazo', () => {
+    const encargo = inyectarMetaProducto(html, { producto: { ...laptop, porEncargo: true, plazoEncargo: '5 a 7 días' }, settings, base: BASE, ruta: '/p/x' });
+    expect(encargo).toMatch(/class="detail-stock">[^<]*5 a 7 días/);
+  });
+
+  it('un producto sin descripción no deja el hueco en blanco', () => {
+    const pelado = inyectarMetaProducto(html, { producto: { ...laptop, description: '' }, settings, base: BASE, ruta: '/p/x' });
+    expect(pelado).toContain('<div class="detail-desc">Sin descripción.</div>');
+  });
+
+  // Si el HTML no trae donde montar, la ficha se sirve igual: una tienda sin SEO vende, una
+  // tienda caida no.
+  it('sin punto de montaje devuelve el HTML con sus etiquetas y sin cuerpo', () => {
+    const sinRoot = html.replace('<div id="root"></div>', '<div id="app"></div>');
+    const r = inyectarMetaProducto(sinRoot, { producto: laptop, settings, base: BASE, ruta: '/p/x' });
+    expect(r).toContain('<title>Dell Latitude 3190 · Laptops — Synaptic Tech</title>');
+    expect(r).not.toContain('<h1 class="detail-name">');
   });
 });

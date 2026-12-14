@@ -1,28 +1,29 @@
-// La portada con los productos dentro del HTML.
+// La portada —y la página de cada categoría— con los productos dentro del HTML.
 //
-// EL PROBLEMA. La portada es un archivo estatico con un <div id="root"></div> vacio: los
-// productos los pinta React despues de pedir el catalogo. Un rastreador que no ejecuta
-// JavaScript —y Google en su primera pasada no lo hace— ve una pagina sin una sola palabra de
-// lo que la tienda vende. Las fichas /p/<slug> si se sirven resueltas desde el servidor, pero
-// la portada, que es la que concentra los enlaces, estaba en blanco.
+// EL PROBLEMA. El HTML de la aplicación trae un <div id="root"></div> vacío: los productos los
+// pinta React después de pedir el catálogo. Un rastreador que no ejecuta JavaScript —y Google en
+// su primera pasada no lo hace— ve una página sin una sola palabra de lo que la tienda vende.
 //
-// QUE SE INYECTA, por orden de lo que mas pesa en el buscador:
+// QUE SE INYECTA, por orden de lo que más pesa en el buscador:
 //
-//   1. Datos estructurados. Google los lee del HTML en bruto, sin renderizar: es lo unico de
-//      aqui que cuenta seguro en la primera pasada.
-//   2. Enlaces de verdad a cada ficha. Son los que reparten autoridad hacia las paginas de
-//      producto y los que hacen que existan para el buscador antes de que se rastree el mapa
-//      del sitio.
-//   3. Una descripcion con el nombre y el lema de la tienda, que es lo que sale bajo el titulo
-//      en los resultados.
+//   1. Datos estructurados. Google los lee del HTML en bruto, sin renderizar: es lo único de
+//      aquí que cuenta seguro en la primera pasada. Son tres: la lista de productos (ItemList),
+//      los datos del negocio (Store) y, en una categoría, la miga de pan (BreadcrumbList).
+//   2. Enlaces de verdad. A cada ficha y a cada categoría. Son los que reparten autoridad y los
+//      que hacen que esas páginas existan para el buscador antes de que se rastree el mapa.
+//   3. El encabezado de la página: un <h1> que dice de qué trata. Sin él, la página no declara
+//      su tema en ninguna parte del HTML inicial.
+//   4. Título y descripción, que es lo que sale escrito en un resultado de búsqueda.
 //
-// LO QUE EL VISITANTE VE no cambia: React vacia #root al montar y pinta la tienda de verdad.
-// Por eso las tarjetas de aqui usan las mismas clases que las de verdad —durante los dos o
-// tres parpadeos que tardan en sustituirse, se parecen a lo que va a quedar en vez de a una
-// lista rota.
+// LO QUE EL VISITANTE VE no cambia: React vacía #root al montar y pinta la tienda de verdad. Por
+// eso lo de aquí usa las mismas clases y el mismo orden que lo de verdad —durante los dos o tres
+// parpadeos que tardan en sustituirse, se parece a lo que va a quedar en vez de a una lista rota.
 
 const { slugProducto } = require('./rutas.cjs');
 const { nombreDeTienda } = require('./tienda.cjs');
+const { categoriasDeProductos, rutaCategoria, productosDeCategoria } = require('./categorias.cjs');
+const { tituloDePortada, tituloDeCategoria } = require('./titulos.cjs');
+const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
 const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
@@ -51,34 +52,77 @@ function fotoDe(producto) {
   return /^https?:\/\//.test(elegida) ? elegida : '';
 }
 
-// Cuantos productos entran en el HTML. Un catalogo de mil dejaria una portada de varios megas
+// Cuántos productos entran en el HTML. Un catálogo de mil dejaría una portada de varios megas
 // que tarda en llegar y que el rastreador puede cortar por la mitad. Con cien hay de sobra para
-// que descubra el catalogo; del resto ya se encarga el mapa del sitio.
+// que descubra el catálogo; del resto ya se encarga el mapa del sitio.
 const MAX_PRODUCTOS = 100;
 
 // En el mismo orden que ve el visitante en "Recomendados": con los destacados delante. Si el
-// HTML servido ordenara distinto, el rastreador y la persona verian catalogos diferentes.
-const publicables = (catalog) => destacadosPrimero(catalog && catalog.products)
-  .filter((p) => p && p.id && String(p.name || '').trim())
-  .slice(0, MAX_PRODUCTOS);
+// HTML servido ordenara distinto, el rastreador y la persona verían catálogos diferentes.
+//
+// `categoria`, cuando viene, es el nombre tal cual lo escribió el dueño —no el slug—, y filtra
+// exactamente igual que lo hace ProductGrid en el navegador.
+function publicables(catalog, categoria) {
+  const todos = (catalog && catalog.products) || [];
+  const base = categoria ? productosDeCategoria(todos, categoria) : todos;
+  return destacadosPrimero(base)
+    .filter((p) => p && p.id && String(p.name || '').trim())
+    .slice(0, MAX_PRODUCTOS);
+}
 
-// La descripcion que sale bajo el titulo en los resultados. Se arma con lo que la tienda tiene
-// escrito, nunca con texto inventado: una descripcion generica es peor que ninguna, porque
+// La descripción que sale bajo el título en los resultados. Se arma con lo que la tienda tiene
+// escrito, nunca con texto inventado: una descripción genérica es peor que ninguna, porque
 // Google la sustituye igual y mientras tanto no dice nada de este negocio.
-function descripcionDePortada(catalog) {
+function descripcionDePortada(catalog, categoria) {
   const s = (catalog && catalog.settings) || {};
   const nombre = nombreDeTienda(s);
+  const cuantos = publicables(catalog, categoria).length;
+  const cuenta = cuantos ? `${cuantos} producto${cuantos === 1 ? '' : 's'} disponible${cuantos === 1 ? '' : 's'} para pedir por WhatsApp.` : '';
+  if (categoria) {
+    // La categoría delante y con el nombre de la tienda detrás: así el renglón de descripción
+    // repite la palabra que se buscó en lugar de hablar del negocio en general.
+    return recortar([`${categoria} en ${nombre}.`, cuenta].filter(Boolean).join(' '), 160);
+  }
   const lema = sinEtiquetas(s.tagline);
-  const cuantos = publicables(catalog).length;
-  const partes = [lema ? `${nombre}: ${lema}.` : `${nombre}.`];
-  if (cuantos) partes.push(`${cuantos} producto${cuantos === 1 ? '' : 's'} disponible${cuantos === 1 ? '' : 's'} para pedir por WhatsApp.`);
-  return recortar(partes.join(' '), 160);
+  return recortar([lema ? `${nombre}: ${lema}.` : `${nombre}.`, cuenta].filter(Boolean).join(' '), 160);
+}
+
+// El encabezado de la página: la misma estructura que pinta Header.jsx, con el mismo <h1>.
+//
+// No lleva el logo ni el buscador ni el carrito a propósito: son cosas que no dicen nada en un
+// buscador, y una imagen aquí parpadearía al sustituirla React.
+function encabezadoDePagina(catalog, categoria) {
+  const s = (catalog && catalog.settings) || {};
+  const tienda = nombreDeTienda(s);
+  const titulo = categoria || tienda;
+  const bajo = categoria ? tienda : sinEtiquetas(s.tagline);
+  return [
+    '<header class="hero"><div class="brand-row"><div class="brand"><div>',
+    `<h1 class="brand-name">${escapar(titulo)}</h1>`,
+    bajo ? `<div class="tagline">${escapar(bajo)}</div>` : '',
+    '</div></div></div></header>',
+  ].join('');
+}
+
+// Los enlaces a las categorías, con las mismas clases que los chips de la tienda.
+//
+// Son la razón de que las páginas de categoría se puedan descubrir: hasta que existieron, el
+// filtro era un <button> y no llevaba a ninguna parte.
+function enlacesDeCategorias(catalog, categoria) {
+  const cats = categoriasDeProductos((catalog && catalog.products) || []);
+  if (!cats.length) return '';
+  const activa = (c) => (c === categoria ? ' active' : '');
+  const chips = [
+    `<a class="chip${categoria ? '' : ' active'}" href="/">Todos</a>`,
+    ...cats.map((c) => `<a class="chip${activa(c.nombre)}" href="${escapar(rutaCategoria(c.nombre))}">${escapar(c.nombre)}</a>`),
+  ];
+  return `<nav class="chips" aria-label="Categorías">${chips.join('')}</nav>`;
 }
 
 // Las tarjetas, con las mismas clases que las de verdad.
-function tarjetasDePortada(catalog) {
+function tarjetasDePortada(catalog, categoria) {
   const moneda = escapar(((catalog && catalog.settings) || {}).currency || 'RD$');
-  return publicables(catalog).map((p) => {
+  return publicables(catalog, categoria).map((p) => {
     const ruta = `/p/${slugProducto(p)}`;
     const foto = fotoDe(p);
     const precio = precioDesde(p).toLocaleString('es-DO');
@@ -89,6 +133,10 @@ function tarjetasDePortada(catalog) {
       '<article class="card">',
       `<div class="img-wrap">${foto ? `<img src="${escapar(foto)}" alt="${escapar(p.name)}" loading="lazy" />` : '<span class="placeholder">Sin imagen</span>'}${estado && estado.corto ? `<span class="badge-estado estado-${escapar(estado.nivel)}">${escapar(estado.corto)}</span>` : ''}</div>`,
       '<div class="card-body">',
+      // La categoría de la tarjeta NO se enlaza, aunque sería el sitio natural: la clase
+      // .card-cat está en display:none en el estilo de la tienda. Un enlace que nadie puede
+      // ver, puesto sólo para el buscador, es justo lo que Google llama enlace oculto. Los
+      // enlaces a las categorías van en los chips de arriba, que sí se ven.
       p.category ? `<div class="card-cat">${escapar(p.category)}</div>` : '',
       `<h2 class="card-name"><a href="${escapar(ruta)}">${escapar(p.name)}</a></h2>`,
       p.description ? `<div class="card-desc">${escapar(recortar(p.description, 120))}</div>` : '',
@@ -108,13 +156,14 @@ function tarjetasDePortada(catalog) {
 
 // Una lista ordenada de productos con su enlace. Es el formato que Google entiende para una
 // pagina de catalogo, y lo lee del HTML en bruto sin tener que renderizar nada.
-function listaEstructurada(catalog, base) {
-  const productos = publicables(catalog);
+function listaEstructurada(catalog, base, categoria) {
+  const productos = publicables(catalog, categoria);
   if (!productos.length) return null;
   const moneda = ((catalog && catalog.settings) || {}).currency || 'RD$';
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
+    ...(categoria ? { name: categoria } : {}),
     numberOfItems: productos.length,
     itemListElement: productos.map((p, i) => ({
       '@type': 'ListItem',
@@ -143,33 +192,80 @@ function listaEstructurada(catalog, base) {
   };
 }
 
-const ETIQUETA_DESCRIPCION = /[ \t]*<meta name="description"[^>]*>\r?\n?/i;
+// La miga de pan: Inicio › Laptops. Es lo que Google enseña encima del título de un resultado en
+// lugar de la URL cruda, y lo que le dice que esta página cuelga de la portada.
+const migaDeCategoria = (categoria, base) => ({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${base}/` },
+    { '@type': 'ListItem', position: 2, name: categoria, item: `${base}${rutaCategoria(categoria)}` },
+  ],
+});
+
+const bloqueLd = (dato) => `<script type="application/ld+json">${JSON.stringify(dato).replace(/</g, '\\u003c')}</script>`;
+
 const ROOT_VACIO = /<div id="root"><\/div>/;
+
+// Las etiquetas del head que trae el HTML del build, para quitarlas antes de poner las de verdad.
+//
+// El build las resuelve con la variable TIENDA_NOMBRE del proyecto, que se lee al COMPILAR; el
+// nombre que el dueño escribe en Ajustes vive en la base de datos y solo se lee al EJECUTAR. Por
+// eso se sustituyen: si no, una tienda que se renombra sigue anunciando el nombre viejo, y la
+// página de una categoría anunciaría el título de la portada.
+const QUITAR = [
+  /<title>[\s\S]*?<\/title>\r?\n?/i,
+  /[ \t]*<meta name="description"[^>]*>\r?\n?/i,
+  /[ \t]*<link rel="canonical"[^>]*>\r?\n?/i,
+  /[ \t]*<meta property="og:(?:url|title|description)"[^>]*>\r?\n?/gi,
+  /[ \t]*<meta name="twitter:(?:title|description)"[^>]*>\r?\n?/gi,
+];
 
 // Devuelve el HTML tal cual si no encuentra donde inyectar. La portada tiene que seguir
 // sirviendose pase lo que pase: una tienda sin SEO vende, una tienda caida no.
-function inyectarPortada(html, { catalog, base }) {
+function inyectarPortada(html, { catalog, base, categoria = '' }) {
   if (!ROOT_VACIO.test(html)) return html;
 
-  const descripcion = descripcionDePortada(catalog);
-  const lista = listaEstructurada(catalog, base);
+  const settings = (catalog && catalog.settings) || {};
+  const url = categoria ? `${base}${rutaCategoria(categoria)}` : `${base}/`;
+  const titulo = categoria ? tituloDeCategoria(categoria, settings) : tituloDePortada(settings);
+  const descripcion = descripcionDePortada(catalog, categoria);
+  const lista = listaEstructurada(catalog, base, categoria);
+
   const cabeza = [
+    `<title>${escapar(titulo)}</title>`,
     `<meta name="description" content="${escapar(descripcion)}" />`,
-    lista ? `<script type="application/ld+json">${JSON.stringify(lista).replace(/</g, '\\u003c')}</script>` : '',
+    `<link rel="canonical" href="${escapar(url)}" />`,
+    `<meta property="og:url" content="${escapar(url)}" />`,
+    `<meta property="og:title" content="${escapar(titulo)}" />`,
+    `<meta property="og:description" content="${escapar(descripcion)}" />`,
+    `<meta name="twitter:title" content="${escapar(titulo)}" />`,
+    `<meta name="twitter:description" content="${escapar(descripcion)}" />`,
+    lista ? bloqueLd(lista) : '',
+    // Los datos del negocio: nombre, telefono, direccion y horario. Es lo que alimenta la ficha
+    // lateral de una busqueda local, y se inyectaba desde el navegador hasta que `/` paso por
+    // una funcion. Solo en la portada: en una categoria el tema es la categoria, y repetir el
+    // negocio en cada una de las doce diluye en vez de sumar.
+    !categoria && valeLaPenaPublicar(settings) ? bloqueLd(negocioSchema(settings, base)) : '',
+    categoria ? bloqueLd(migaDeCategoria(categoria, base)) : '',
   ].filter(Boolean).join('\n    ');
 
-  const cuerpo = tarjetasDePortada(catalog);
   // El contenido va DENTRO de #root a proposito: React lo vacia al montar, asi que el visitante
   // nunca ve las dos versiones a la vez.
-  const conCuerpo = cuerpo
-    ? html.replace(ROOT_VACIO, `<div id="root"><div class="grid">${cuerpo}</div></div>`)
-    : html;
+  const tarjetas = tarjetasDePortada(catalog, categoria);
+  const cuerpo = [
+    encabezadoDePagina(catalog, categoria),
+    enlacesDeCategorias(catalog, categoria),
+    tarjetas ? `<main><div class="grid">${tarjetas}</div></main>` : '',
+  ].filter(Boolean).join('');
 
-  // La descripcion que ya trae el HTML es la de la tienda compilada; esta la sustituye porque
-  // lleva el catalogo de verdad. Si no hubiera ninguna, se añade.
-  return ETIQUETA_DESCRIPCION.test(conCuerpo)
-    ? conCuerpo.replace(ETIQUETA_DESCRIPCION, `    ${cabeza}\n`)
-    : conCuerpo.replace('</head>', `    ${cabeza}\n  </head>`);
+  const conCuerpo = html.replace(ROOT_VACIO, `<div id="root">${cuerpo}</div>`);
+  const limpio = QUITAR.reduce((acc, re) => acc.replace(re, ''), conCuerpo);
+  return limpio.replace('</head>', `  ${cabeza}\n  </head>`);
 }
 
-module.exports = { inyectarPortada, descripcionDePortada, tarjetasDePortada, listaEstructurada, MAX_PRODUCTOS, escapar };
+module.exports = {
+  inyectarPortada, descripcionDePortada, tarjetasDePortada, listaEstructurada,
+  encabezadoDePagina, enlacesDeCategorias, migaDeCategoria, publicables,
+  MAX_PRODUCTOS, escapar,
+};

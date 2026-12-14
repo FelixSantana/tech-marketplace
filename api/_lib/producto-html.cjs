@@ -1,9 +1,22 @@
 // Inyecta en el HTML las etiquetas del producto para que WhatsApp, Facebook y Google muestren
 // su foto, su nombre y su precio al compartir el enlace. WhatsApp no ejecuta JavaScript, asi
 // que esto tiene que venir resuelto desde el servidor.
+//
+// Y TAMBIEN EL CUERPO DE LA PAGINA. Durante un tiempo esto solo escribia etiquetas del <head>:
+// la ficha salia con el <div id="root"> vacio, 5 KB contra los 45 de la portada. Para WhatsApp
+// bastaba —lee el head y se va—, pero para Google no: la pagina de un producto no contenia ni
+// su nombre, ni su precio, ni su descripcion, ni un solo encabezado. Lo unico que la salvaba era
+// que Google volviera despues a ejecutar el JavaScript, que es la pasada lenta y la que no
+// siempre llega. La portada si traia sus tarjetas desde el primer dia; las fichas, que son las
+// que tienen algo concreto que ofrecer a una busqueda, no.
+//
+// Lo que se inyecta usa las mismas clases que ProductDetail.jsx, por lo mismo que en la portada:
+// React vacia #root al montar, y durante los parpadeos que tarda se parece a lo que va a quedar.
 
 const { nombreDeTienda } = require('./tienda.cjs');
-const { condicionDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
+const { tituloDeProducto } = require('./titulos.cjs');
+const { rutaCategoria } = require('./categorias.cjs');
+const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -54,9 +67,53 @@ function descripcionDe(producto, settings) {
   return recortar(`${desde}${precio}.${garantia}${encargo}${detalle} Pídelo por WhatsApp.`, 200);
 }
 
+// La miga de pan: Inicio › Laptops › Dell Latitude 3190. Es lo que Google enseña encima del
+// titulo en lugar de la URL cruda, y lo que le dice de donde cuelga esta pagina.
+function migaDeProducto(producto, base, url) {
+  const trozos = [{ '@type': 'ListItem', position: 1, name: 'Inicio', item: `${base}/` }];
+  const categoria = String(producto.category || '').trim();
+  if (categoria) trozos.push({ '@type': 'ListItem', position: 2, name: categoria, item: `${base}${rutaCategoria(categoria)}` });
+  trozos.push({ '@type': 'ListItem', position: trozos.length + 1, name: producto.name, item: url });
+  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: trozos };
+}
+
+// El cuerpo de la ficha, con las mismas clases que ProductDetail.jsx y en el mismo orden.
+//
+// Lleva la vuelta a la portada y a su categoria como enlaces de verdad —no hay otra forma de
+// salir de aqui en el HTML servido—, y no lleva ni el carrusel ni los botones: una imagen
+// parpadearia al sustituirla React, y un boton que todavia no hace nada es peor que ninguno.
+function cuerpoDeProducto(producto, settings, foto) {
+  const moneda = settings.currency || 'RD$';
+  const precio = precioDesde(producto);
+  const sinPrecio = precioAConsultar(precio);
+  const desde = tieneVariantes(producto) ? '<span class="price-from">desde </span>' : '';
+  const oferta = sinPrecio ? null : ofertaDe(producto, precio);
+  const estado = estadoDe(producto);
+  const categoria = String(producto.category || '').trim();
+
+  return [
+    '<div class="overlay"><div class="panel detail-panel"><div class="detail-carousel">',
+    foto ? `<img src="${escapar(foto)}" alt="${escapar(producto.name)}" />` : '<div class="placeholder">Sin imagen</div>',
+    '</div><div class="detail-body">',
+    categoria ? `<div class="detail-cat"><a href="${escapar(rutaCategoria(categoria))}">${escapar(categoria)}</a></div>` : '',
+    `<h1 class="detail-name">${escapar(producto.name)}</h1>`,
+    `<div class="detail-desc">${producto.description ? escapar(sinEtiquetas(producto.description)) : 'Sin descripción.'}</div>`,
+    estado && estado.nota ? `<div class="detail-estado estado-${escapar(estado.nivel || 'sin-nivel')}">${escapar(estado.nota)}</div>` : '',
+    producto.warranty ? `<div class="card-warranty detail-warranty">Garantía: ${escapar(producto.warranty)}</div>` : '',
+    sinPrecio
+      ? `<div class="detail-price mono sin-precio">${escapar(TEXTO_SIN_PRECIO)}</div>`
+      : `<div class="detail-price mono">${desde}${escapar(moneda)} ${escapar(precio.toLocaleString('es-DO'))}${oferta ? `<span class="precio-antes">${escapar(moneda)} ${escapar(oferta.antes.toLocaleString('es-DO'))}</span>` : ''}</div>`,
+    esPorEncargo(producto) ? `<div class="detail-stock">${escapar(plazoDeEncargo(producto))}</div>` : '',
+    `<p class="detail-volver"><a href="/">Ver todo el catálogo de ${escapar(nombreDeTienda(settings))}</a></p>`,
+    '</div></div></div>',
+  ].filter(Boolean).join('');
+}
+
+const ROOT_VACIO = /<div id="root"><\/div>/;
+
 function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
   const url = `${base}${ruta}`;
-  const titulo = `${producto.name} — ${nombreDeTienda(settings)}`;
+  const titulo = tituloDeProducto(producto, settings);
   const descripcion = descripcionDe(producto, settings);
   const imagen = imagenDe(producto, base);
   const disponible = stockTotal(producto) > 0;
@@ -106,6 +163,7 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     `<meta name="twitter:description" content="${escapar(descripcion)}" />`,
     `<meta name="twitter:image" content="${escapar(imagen)}" />`,
     `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
+    `<script type="application/ld+json">${JSON.stringify(migaDeProducto(producto, base, url)).replace(/</g, '\\u003c')}</script>`,
   ].join('\n    ');
 
   // Se quitan las etiquetas de la portada para no duplicarlas, y se ponen las del producto.
@@ -114,7 +172,15 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     .replace(/[ \t]*<meta (?:property="og:|name="twitter:|name="description")[\s\S]*?\/>\r?\n?/gi, '')
     .replace(/[ \t]*<link rel="canonical"[\s\S]*?\/>\r?\n?/gi, '');
 
-  return limpio.replace('</head>', `  ${etiquetas}\n  </head>`);
+  const conCabeza = limpio.replace('</head>', `  ${etiquetas}\n  </head>`);
+
+  // El cuerpo va DENTRO de #root, igual que en la portada: React lo vacia al montar, asi que el
+  // visitante nunca ve las dos versiones a la vez. La foto que se usa es la misma de og:image,
+  // salvo cuando esa es el respaldo /og.jpg —ahi no se pinta ninguna, porque el logo de la
+  // tienda en el hueco de la foto del producto confunde mas de lo que ayuda.
+  if (!ROOT_VACIO.test(conCabeza)) return conCabeza;
+  const propia = imagen === `${base}/og.jpg` ? '' : imagen;
+  return conCabeza.replace(ROOT_VACIO, `<div id="root">${cuerpoDeProducto(producto, settings, propia)}</div>`);
 }
 
-module.exports = { inyectarMetaProducto, descripcionDe, imagenDe, precioDesde, stockTotal, escapar };
+module.exports = { inyectarMetaProducto, descripcionDe, imagenDe, precioDesde, stockTotal, cuerpoDeProducto, migaDeProducto, escapar };
