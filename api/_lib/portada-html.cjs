@@ -96,10 +96,13 @@ function encabezadoDePagina(catalog, categoria) {
   const tienda = nombreDeTienda(s);
   const titulo = categoria || tienda;
   const bajo = categoria ? tienda : sinEtiquetas(s.tagline);
+  // La clase extra cuando el renglon de debajo es el nombre del negocio y no el lema: en
+  // telefono el lema se calla y el nombre no. Header.jsx pinta exactamente lo mismo.
+  const clase = categoria ? 'tagline tagline-tienda' : 'tagline';
   return [
     '<header class="hero"><div class="brand-row"><div class="brand"><div>',
     `<h1 class="brand-name">${escapar(titulo)}</h1>`,
-    bajo ? `<div class="tagline">${escapar(bajo)}</div>` : '',
+    bajo ? `<div class="${clase}">${escapar(bajo)}</div>` : '',
     '</div></div></div></header>',
   ].join('');
 }

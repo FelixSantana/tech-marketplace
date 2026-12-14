@@ -259,6 +259,10 @@ header.hero::before{content:'';position:absolute;inset:0;left:calc(50% - 50vw);w
   .brand-row{flex-wrap:wrap;gap:10px;align-items:center}
   .brand{flex:1 1 auto;min-width:0}
   .brand .tagline{display:none}
+  /* Menos el nombre del negocio en una pagina de categoria: ahi el h1 es "Laptops" y sin este
+     renglon el telefono no dice en ninguna parte visible de quien es la tienda. Cabe: es una
+     linea de 12px y solo sale en /c/<categoria>. */
+  .brand .tagline-tienda{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .brand-name{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .brand .mark{width:34px;height:34px}
   .header-actions{flex:0 0 auto}
