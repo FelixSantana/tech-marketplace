@@ -1,6 +1,6 @@
 const { kvGet, kvSet, kvConfigured } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
-const { catalogVersion, prepareCatalogWrite, bumpVersion } = require('../_lib/catalog-logic.cjs');
+const { catalogVersion, prepareCatalogWrite, bumpVersion, catalogoPublico } = require('../_lib/catalog-logic.cjs');
 const { agregarRespaldo, conFotosDe, resumenDeRespaldos } = require('../_lib/backup-logic.cjs');
 const { CATALOG_KEY, RESERVED_KEY, BACKUP_KEY } = require('../_lib/claves.cjs');
 const DEFAULT_DATA = {
@@ -24,6 +24,14 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // Rastrear si, indexar no.
+  //
+  // robots.txt abre /api/catalog porque sin el la tienda se pinta vacia y Google la daba por
+  // Soft 404. Pero abrirlo al rastreo tambien lo vuelve indexable, y lo que hay detras es un JSON
+  // de 28 KB: no es una pagina, no le sirve a nadie que la busque y competiria en resultados con
+  // las paginas de verdad. Esta cabecera es la unica forma de decir "leelo para pintar la tienda,
+  // pero no lo publiques": dentro del JSON no cabe una etiqueta <meta>.
+  res.setHeader('X-Robots-Tag', 'noindex');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   // Subir y borrar fotos cuelga de esta funcion: /api/catalog?recurso=upload.
@@ -71,7 +79,7 @@ module.exports = async function handler(req, res) {
       if (!admin || !verifyToken(extractBearer(req), admin.secret)) return res.status(401).json({ error: 'UNAUTHORIZED' });
       return res.status(200).json({ respaldos: resumenDeRespaldos((await kvGet(BACKUP_KEY)) || []) });
     }
-    if (req.method === 'GET') { const data = (await kvGet(CATALOG_KEY)) || DEFAULT_DATA; const reservas = (await kvGet(RESERVED_KEY)) || {}; return res.status(200).json({ ...data, reservas }); }
+    if (req.method === 'GET') { const data = (await kvGet(CATALOG_KEY)) || DEFAULT_DATA; const reservas = (await kvGet(RESERVED_KEY)) || {}; return res.status(200).json(catalogoPublico({ ...data, reservas })); }
     if (req.method === 'POST') {
       const admin = await kvGet(AUTH_KEY);
       if (!admin) return res.status(400).json({ error: 'NOT_SETUP' });

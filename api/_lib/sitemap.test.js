@@ -81,6 +81,32 @@ describe('construirRobots', () => {
     expect(construirRobots(BASE)).toContain(`Sitemap: ${BASE}/sitemap.xml`);
     expect(construirRobots('https://tienda.com.do/')).toContain(`Sitemap: ${BASE}/sitemap.xml`);
   });
+
+  // La regresion que costo la indexacion de la tienda entera: con /api/catalog tapado, Google
+  // ejecutaba el JavaScript, se quedaba sin catalogo y veia "No se pudo conectar con el
+  // catalogo". Marco la portada y las doce categorias como Soft 404.
+  it('deja rastrear el catálogo, que es lo que pinta la tienda', () => {
+    expect(construirRobots(BASE)).toContain('Allow: /api/catalog');
+  });
+
+  // La regla mas larga gana, asi que el Allow tiene que ser mas especifico que el Disallow.
+  // Si alguien cambiara el Disallow a /api/catalog o mas largo, el Allow dejaria de aplicar.
+  it('el permiso del catálogo es más específico que el bloqueo de /api/', () => {
+    const txt = construirRobots(BASE);
+    const bloqueo = txt.match(/^Disallow: (\/api\/\S*)$/m);
+    const permiso = txt.match(/^Allow: (\/api\/catalog\S*)$/m);
+    expect(bloqueo).not.toBeNull();
+    expect(permiso).not.toBeNull();
+    expect(permiso[1].length).toBeGreaterThan(bloqueo[1].length);
+  });
+
+  // Abrir el catalogo no puede abrir de paso el acceso al panel ni la telemetria: la primera no
+  // le interesa a nadie que busque y la segunda convertiria cada rastreo en una visita falsa.
+  it('no abre nada más de /api/', () => {
+    const txt = construirRobots(BASE);
+    const permitidos = [...txt.matchAll(/^Allow: (\/api\/\S*)$/gm)].map((m) => m[1]);
+    expect(permitidos).toEqual(['/api/catalog']);
+  });
 });
 
 // La prueba que de verdad importa de este archivo.

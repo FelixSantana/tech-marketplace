@@ -36,7 +36,7 @@ function kvEnMemoria(inicial = {}) {
   return { datos, fetchFalso };
 }
 
-const respuesta = () => { const r = { codigo: 0, cuerpo: null, setHeader() {}, status(c) { r.codigo = c; return r; }, json(o) { r.cuerpo = o; return r; }, end() { return r; } }; return r; };
+const respuesta = () => { const r = { codigo: 0, cuerpo: null, cabeceras: {}, setHeader(k, v) { r.cabeceras[String(k).toLowerCase()] = v; }, status(c) { r.codigo = c; return r; }, json(o) { r.cuerpo = o; return r; }, end() { return r; } }; return r; };
 const conToken = () => `Bearer ${signToken({ email: ADMIN.email, exp: Date.now() + 60000 }, SECRETO)}`;
 
 function cargarHandler({ rompiendoBlob = false } = {}) {
@@ -100,5 +100,78 @@ describe('subir fotos cuelga del catálogo', () => {
 
   it('el archivo se puede cargar entero sin @vercel/blob', () => {
     expect(() => cargarHandler({ rompiendoBlob: true })).not.toThrow();
+  });
+});
+
+// El GET de /api/catalog es la puerta por la que sale todo lo que la tienda enseña, y no pide
+// token: la tienda tiene que poder pintarse sin iniciar sesión. Eso lo convierte en el sitio
+// donde un ajuste privado se publica sin que nadie se entere, que es lo que pasó con el pin.
+//
+// Las pruebas de catalog-logic.cjs comprueban el filtro en sí. Estas comprueban que el filtro
+// está puesto en el camino de verdad: una función correcta que nadie llama no protege nada.
+describe('lo que el catálogo publica y lo que no', () => {
+  const CON_PIN = { ...CATALOGO, settings: { storeName: 'Tienda', currency: 'RD$', whatsapp: '8090000000', pin: '1234', envio: { costo: 250 } } };
+
+  const leer = async (guardado = CON_PIN) => {
+    const { fetchFalso } = kvEnMemoria({ synaptic_catalog: guardado });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()({ method: 'GET', query: {}, headers: {} }, res);
+    return res;
+  };
+
+  it('no incluye el pin', async () => {
+    const res = await leer();
+    expect(res.codigo).toBe(200);
+    expect('pin' in res.cuerpo.settings).toBe(false);
+  });
+
+  it('el pin no aparece por ninguna parte de la respuesta', async () => {
+    expect(JSON.stringify((await leer()).cuerpo)).not.toContain('1234');
+  });
+
+  it('sigue trayendo todo lo que la tienda necesita para pintarse', async () => {
+    const res = await leer();
+    expect(res.cuerpo.settings.storeName).toBe('Tienda');
+    expect(res.cuerpo.settings.whatsapp).toBe('8090000000');
+    expect(res.cuerpo.settings.envio).toEqual({ costo: 250 });
+    expect(res.cuerpo.products).toHaveLength(1);
+    expect(res.cuerpo.version).toBe(4);
+  });
+
+  // robots.txt abre /api/catalog porque sin él la tienda se pinta vacía y Google la daba por
+  // Soft 404. Abrirlo al rastreo lo vuelve indexable de paso, y lo que hay detrás es un JSON de
+  // 28 KB: no es una página y competiría en los resultados con las que sí lo son. Dentro de un
+  // JSON no cabe un <meta>, así que va por cabecera.
+  it('se deja rastrear pero pide no ser indexado', async () => {
+    expect((await leer()).cabeceras['x-robots-tag']).toBe('noindex');
+  });
+
+  it('pide no ser indexado también cuando no hay catálogo guardado', async () => {
+    const { fetchFalso } = kvEnMemoria({});
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()({ method: 'GET', query: {}, headers: {} }, res);
+    expect(res.codigo).toBe(200);
+    expect(res.cabeceras['x-robots-tag']).toBe('noindex');
+    expect('pin' in res.cuerpo.settings).toBe(false);
+  });
+
+  // Que el pin deje de publicarse no puede significar que se borre: el panel guarda lo que leyó,
+  // y desde que la lectura no lo trae, el guardado tampoco lo manda.
+  it('guardar los ajustes no borra el pin del almacén', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_admin: ADMIN, synaptic_catalog: CON_PIN });
+    global.fetch = fetchFalso;
+    const leido = respuesta();
+    await cargarHandler()({ method: 'GET', query: {}, headers: {} }, leido);
+    // El panel guarda exactamente lo que recibió, con el nombre cambiado.
+    const res = respuesta();
+    await cargarHandler()({
+      method: 'POST', query: {}, headers: { authorization: conToken() },
+      body: { settings: { ...leido.cuerpo.settings, storeName: 'Otro nombre' }, products: leido.cuerpo.products, categories: [], version: 4 },
+    }, res);
+    expect(res.codigo).toBe(200);
+    expect(datos.synaptic_catalog.settings.pin).toBe('1234');
+    expect(datos.synaptic_catalog.settings.storeName).toBe('Otro nombre');
   });
 });

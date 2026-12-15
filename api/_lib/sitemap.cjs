@@ -59,6 +59,26 @@ function construirSitemap(catalog, base, ahora = Date.now()) {
 
 // El panel no es contenido publico y no tiene nada que hacer en un buscador. Se desaconseja
 // explicitamente en vez de solo omitirlo del mapa, porque omitir no impide que lo rastreen.
+//
+// LA EXCEPCION DEL CATALOGO, que costo la indexacion entera de la tienda:
+//
+// `Disallow: /api/` tapaba tambien /api/catalog, y ese es el unico recurso sin el cual la tienda
+// no se pinta. Google ejecuta JavaScript: cargaba la pagina, React vaciaba #root, pedia el
+// catalogo, le salia bloqueado y dejaba en pantalla "No se pudo conectar con el catalogo". Eso
+// es una pagina de error con un 200 delante, y Google tiene nombre para eso: Soft 404. Marco asi
+// la portada y las doce categorias, y rechazo cada solicitud de indexacion.
+//
+// Lo enrevesado del caso es que por fuera todo salia bien —200, sin noindex, canonica correcta—
+// porque curl no ejecuta JavaScript y veia el HTML bueno que manda el servidor. El fallo solo
+// existia para quien si lo ejecuta, que es justo el que indexa.
+//
+// La regla mas larga gana —asi lo resuelven Google y Bing, no por orden de aparicion—, de modo
+// que este Allow se impone sobre el Disallow de arriba sin abrir el resto de /api/.
+//
+// Lo que sigue tapado, a proposito:
+//   /api/auth    el acceso al panel; no tiene nada que buscar ahi.
+//   /api/evento  la telemetria. Si se abriera, cada visita de un rastreador contaria como visita
+//                real y las metricas del dueño dejarian de medir personas.
 function construirRobots(base) {
   const raiz = String(base || '').replace(/\/+$/, '');
   return [
@@ -66,6 +86,8 @@ function construirRobots(base) {
     'Allow: /',
     'Disallow: /admin',
     'Disallow: /api/',
+    '# El catálogo sí: sin él la tienda se ve vacía y Google la marca como Soft 404.',
+    'Allow: /api/catalog',
     '',
     `Sitemap: ${raiz}/sitemap.xml`,
     '',

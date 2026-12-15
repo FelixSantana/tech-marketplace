@@ -46,6 +46,39 @@ function normalizeCategories(raw) {
 }
 const catalogVersion = (data) => { const v = Number(data && data.version); return Number.isInteger(v) && v >= 0 ? v : 0; };
 
+// Cuanto se espera antes de volver a pedir el catalogo. Corto a proposito: es tiempo que el
+// visitante pasa mirando una pantalla de carga, y mas de un segundo ya se nota como "se colgo".
+const DEMORA_REINTENTO = 700;
+const demoraPorDefecto = (ms) => new Promise((listo) => setTimeout(listo, ms));
+
+// Pide el catalogo y, si el fallo tiene pinta de pasajero, lo pide una segunda vez.
+//
+// Un corte de red de medio segundo no deberia costar una pagina de error. Y desde que Google
+// ejecuta JavaScript, cuesta mas que una mala cara: si el rastreador pasa justo en ese instante,
+// lo que indexa es "No se pudo conectar con el catalogo" sobre un 200, que es la definicion de
+// Soft 404. Ya paso una vez por culpa de robots.txt —eso se arreglo en su sitio—, y esto cierra
+// la otra puerta por la que puede volver a pasar.
+//
+// Se reintenta solo lo que puede arreglarse solo: un fallo de red o un 5xx. Un 4xx es una
+// respuesta firme del servidor y repetirla da exactamente lo mismo, asi que vuelve tal cual.
+//
+// Va fuera del hook para poder probarla: el hook necesita un arbol de React montado, y esto es
+// justo la parte donde conviene comprobar cada rama.
+export async function pedirCatalogo({ buscar = fetch, demorar = demoraPorDefecto } = {}) {
+  let ultimo = { fallo: new Error('sin intentos') };
+  for (let intento = 0; intento < 2; intento += 1) {
+    if (intento > 0) await demorar(DEMORA_REINTENTO);
+    try {
+      const respuesta = await buscar(CATALOG_API);
+      if (respuesta.ok || respuesta.status < 500) return { respuesta };
+      ultimo = { respuesta };
+    } catch (fallo) {
+      ultimo = { fallo };
+    }
+  }
+  return ultimo;
+}
+
 export function useCatalog() {
   const [settings, setSettings] = useState({ ...defaultSettings });
   const [products, setProducts] = useState([]);
@@ -60,7 +93,8 @@ export function useCatalog() {
   const fetchCatalog = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const r = await fetch(CATALOG_API);
+      const { respuesta: r, fallo } = await pedirCatalogo();
+      if (!r) throw fallo;
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
         setLoadError(err.message || 'No se pudo cargar el catálogo desde el servidor.');
