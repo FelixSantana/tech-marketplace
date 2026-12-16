@@ -16,6 +16,7 @@
 const { nombreDeTienda } = require('./tienda.cjs');
 const { tituloDeProducto } = require('./titulos.cjs');
 const { rutaCategoria } = require('./categorias.cjs');
+const { monedaIso } = require('./moneda.cjs');
 const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
@@ -117,6 +118,7 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
   const descripcion = descripcionDe(producto, settings);
   const imagen = imagenDe(producto, base);
   const disponible = stockTotal(producto) > 0;
+  const moneda = monedaIso((settings || {}).currency);
 
   const jsonLd = {
     '@context': 'https://schema.org/', '@type': 'Product',
@@ -130,9 +132,12 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     ...(condicionDe(producto) ? { itemCondition: condicionDe(producto) } : {}),
     // Sin precio puesto no se declara oferta: un Product con price 0 lo marca Google como
     // error y, en el peor caso, lo anuncia como gratis en los resultados de compras.
-    ...(precioAConsultar(precioDesde(producto)) ? {} : { offers: {
+    // Sin precio o sin moneda no se declara oferta. La moneda salia escrita a mano como 'DOP':
+    // correcto en esta tienda y en ninguna otra, porque una copia vendida a quien cobre en
+    // dolares habria publicado pesos dominicanos en cada producto.
+    ...(precioAConsultar(precioDesde(producto)) || !moneda ? {} : { offers: {
       '@type': 'Offer', url,
-      priceCurrency: 'DOP',
+      priceCurrency: moneda,
       price: precioDesde(producto),
       availability: esPorEncargo(producto)
         ? 'https://schema.org/BackOrder'
@@ -153,9 +158,9 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     `<meta property="og:image" content="${escapar(imagen)}" />`,
     `<meta property="og:image:secure_url" content="${escapar(imagen)}" />`,
     `<meta property="og:image:alt" content="${escapar(producto.name)}" />`,
-    ...(precioAConsultar(precioDesde(producto)) ? [] : [
+    ...(precioAConsultar(precioDesde(producto)) || !moneda ? [] : [
       `<meta property="product:price:amount" content="${precioDesde(producto)}" />`,
-      `<meta property="product:price:currency" content="DOP" />`,
+      `<meta property="product:price:currency" content="${escapar(moneda)}" />`,
     ]),
     `<meta property="product:availability" content="${esPorEncargo(producto) ? 'available for order' : (disponible ? 'in stock' : 'out of stock')}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
