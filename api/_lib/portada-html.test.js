@@ -109,16 +109,41 @@ describe('los datos estructurados', () => {
     expect(lista.itemListElement[0].item.url).toBe(`${BASE}/p/bujia-ngk-aaaaaa`);
   });
 
-  it('no declara una moneda que no es un código ISO', () => {
-    // "RD$" no lo es, y una moneda invalida invalida la oferta entera a ojos de Google.
-    expect(lista.itemListElement[0].item.offers.priceCurrency).toBeUndefined();
-    const conIso = listaEstructurada({ ...CATALOGO, settings: { ...CATALOGO.settings, currency: 'DOP' } }, BASE);
-    expect(conIso.itemListElement[0].item.offers.priceCurrency).toBe('DOP');
+  // Esta prueba afirmaba lo contrario y por eso el fallo sobrevivió a la tanda que lo creó:
+  // daba por bueno que con "RD$" no se declarara moneda. Pero una oferta con precio y sin
+  // `priceCurrency` no es una oferta prudente, es una oferta inválida, y Google marcó así los
+  // 42 productos de la portada en el informe de Fichas de comerciantes. El símbolo que el dueño
+  // escribe en Ajustes se traduce a su código ISO.
+  it('declara la moneda en código ISO a partir del símbolo', () => {
+    expect(lista.itemListElement[0].item.offers.priceCurrency).toBe('DOP');
+    const conIso = listaEstructurada({ ...CATALOGO, settings: { ...CATALOGO.settings, currency: 'USD' } }, BASE);
+    expect(conIso.itemListElement[0].item.offers.priceCurrency).toBe('USD');
+  });
+
+  // Antes que una moneda adivinada, ninguna oferta: "$" vale pesos o dólares según el país.
+  it('no publica oferta cuando la moneda no se puede saber', () => {
+    const ambigua = listaEstructurada({ ...CATALOGO, settings: { ...CATALOGO.settings, currency: '$' } }, BASE);
+    expect(ambigua.itemListElement[0].item.offers).toBeUndefined();
+    // El producto se sigue publicando: lo que se calla es el precio, no la existencia.
+    expect(ambigua.itemListElement[0].item.name).toBeTruthy();
   });
 
   it('usa el precio más bajo cuando hay variantes', () => {
-    const conVariantes = { settings: {}, products: [{ id: 'p_1_aaaaaa', name: 'Camiseta', variants: [{ price: 800 }, { price: 500 }] }] };
+    const conVariantes = { settings: { currency: 'RD$' }, products: [{ id: 'p_1_aaaaaa', name: 'Camiseta', variants: [{ price: 800 }, { price: 500 }] }] };
     expect(listaEstructurada(conVariantes, BASE).itemListElement[0].item.offers.price).toBe(500);
+  });
+
+  // El guardián de la regresión: no basta con que el primero lleve moneda. El fallo original
+  // afectaba a los 42 productos a la vez, así que esto los recorre todos. Una oferta con precio
+  // y sin moneda es inválida para Google, y así marcó la portada entera.
+  it('ninguna oferta sale sin moneda', () => {
+    const muchos = { ...CATALOGO, products: Array.from({ length: 12 }, (_, i) => ({ id: `p_${i}_aaaaaa`, name: `Producto ${i}`, price: 100 * (i + 1), category: i % 2 ? 'Laptops' : 'Mouse' })) };
+    const todos = listaEstructurada(muchos, BASE).itemListElement;
+    expect(todos).toHaveLength(12);
+    const sinMoneda = todos.filter((e) => e.item.offers && !e.item.offers.priceCurrency);
+    expect(sinMoneda).toEqual([]);
+    const conPrecio = todos.filter((e) => e.item.offers);
+    expect(conPrecio).toHaveLength(12);
   });
 
   it('no se publica una lista vacía', () => {

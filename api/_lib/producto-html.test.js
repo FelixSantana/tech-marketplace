@@ -107,6 +107,26 @@ describe('inyectarMetaProducto', () => {
     expect(datos.offers).toMatchObject({ price: 7500, priceCurrency: 'DOP', availability: 'https://schema.org/InStock' });
   });
 
+  // La moneda salia escrita a mano como 'DOP': correcto aqui y equivocado en cualquier copia
+  // de esta tienda que cobre en otra cosa. Ahora sale del ajuste del dueño.
+  it('la moneda sale de los ajustes, no está fija en el código', () => {
+    const enDolares = inyectarMetaProducto(html, { producto: laptop, settings: { ...settings, currency: 'US$' }, base: BASE, ruta: '/p/x' });
+    const datos = JSON.parse(enDolares.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'));
+    expect(datos.offers.priceCurrency).toBe('USD');
+    expect(meta(enDolares, 'product:price:currency')).toBe('USD');
+  });
+
+  // Antes que una moneda adivinada, ninguna oferta: "$" vale pesos o dolares segun el pais.
+  it('calla el precio cuando la moneda no se puede saber', () => {
+    const ambigua = inyectarMetaProducto(html, { producto: laptop, settings: { ...settings, currency: '$' }, base: BASE, ruta: '/p/x' });
+    const datos = JSON.parse(ambigua.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'));
+    expect(datos.offers).toBeUndefined();
+    expect(meta(ambigua, 'product:price:amount')).toBeFalsy();
+    // La pagina sigue siendo una pagina de producto completa.
+    expect(datos.name).toBe('Dell Latitude 3190');
+    expect(ambigua).toContain('<h1 class="detail-name">');
+  });
+
   it('deja intacto el resto del HTML', () => {
     expect(salida).toContain('<meta charset="UTF-8" />');
   });

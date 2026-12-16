@@ -24,6 +24,7 @@ const { nombreDeTienda } = require('./tienda.cjs');
 const { categoriasDeProductos, rutaCategoria, productosDeCategoria } = require('./categorias.cjs');
 const { tituloDePortada, tituloDeCategoria } = require('./titulos.cjs');
 const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
+const { monedaIso } = require('./moneda.cjs');
 const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
@@ -162,7 +163,7 @@ function tarjetasDePortada(catalog, categoria) {
 function listaEstructurada(catalog, base, categoria) {
   const productos = publicables(catalog, categoria);
   if (!productos.length) return null;
-  const moneda = ((catalog && catalog.settings) || {}).currency || 'RD$';
+  const moneda = monedaIso(((catalog && catalog.settings) || {}).currency);
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -180,12 +181,14 @@ function listaEstructurada(catalog, base, categoria) {
         // Sin precio puesto no se declara oferta ninguna. Un Product con price 0 lo marca
         // Google como error, y en el peor caso lo anuncia como gratis en los resultados de
         // compras. Mejor un producto sin oferta que una oferta mentirosa.
-        ...(precioAConsultar(precioDesde(p)) ? {} : { offers: {
+        // Sin moneda tampoco se declara oferta. Antes se publicaba el precio a secas cuando el
+        // simbolo no era un codigo ISO —y "RD$" nunca lo es—, de modo que los 42 productos de
+        // la portada salian con `price` y sin `priceCurrency`. Eso no es una oferta incompleta:
+        // es una oferta invalida, y asi las marco Google en Fichas de comerciantes.
+        ...(precioAConsultar(precioDesde(p)) || !moneda ? {} : { offers: {
           '@type': 'Offer',
           price: precioDesde(p),
-          // Solo se declara la moneda cuando tiene la forma de un codigo ISO. "RD$" no lo es, y
-          // una moneda invalida invalida la oferta entera a ojos de Google.
-          ...(/^[A-Z]{3}$/.test(String(moneda).trim()) ? { priceCurrency: String(moneda).trim() } : {}),
+          priceCurrency: moneda,
           // Por encargo no es "en stock": se consigue. BackOrder es justo eso en el
           // vocabulario de Google, y decirlo evita prometer una entrega inmediata.
           availability: esPorEncargo(p) ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock',
