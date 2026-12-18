@@ -177,7 +177,15 @@ describe('probar un suplidor', () => {
 });
 
 describe('importar de un suplidor que cotiza en dólares', () => {
-  const TASA = { venta: 62.2909, compra: 61.9267, fecha: '2026-12-11', fuente: 'BCRD', consultada: Date.now() - 1000 };
+  // La fecha es de AYER, calculada al correr la prueba, y no una escrita a mano.
+  //
+  // Estaba fija en '2026-12-11' y la prueba se cayó sola el día 17: una tasa de más de cinco
+  // días se marca como vieja (VIEJA_DIAS en tasa.cjs) y aparecía el aviso TASA_VIEJA que estas
+  // comprobaciones no esperan. No se había roto nada; había pasado una semana. Una prueba que
+  // caduca con el calendario falla un día cualquiera, sin relación con lo que se estuviera
+  // tocando, y manda a buscar un fallo que no existe.
+  const AYER = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const TASA = { venta: 62.2909, compra: 61.9267, fecha: AYER, fuente: 'BCRD', consultada: Date.now() - 1000 };
   const AJUSTES = { settings: { importacion: { margen: 40, redondeo: 50 } }, products: [], version: 1 };
   const URL_LS = 'https://laptopsupplyusa.com/shop/ls000810-mini-laptop-hp-probook-x360-11-g5-celeron-4gb-128ssd-986?category=2';
   const PAGINA = {
@@ -198,7 +206,7 @@ describe('importar de un suplidor que cotiza en dólares', () => {
     expect(p.moneda).toBe('USD');
     expect(p.costoLocal).toBe(5294.73);
     expect(p.precioSugerido).toBe(7450);
-    expect(p.tasa).toMatchObject({ venta: 62.2909, fecha: '2026-12-11', fuente: 'BCRD' });
+    expect(p.tasa).toMatchObject({ venta: 62.2909, fecha: AYER, fuente: 'BCRD' });
     expect(p.avisos).toEqual([]);
   });
 
