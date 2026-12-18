@@ -1,17 +1,47 @@
+// Las fotos se guardan en JPEG porque pesa una fraccion de lo que pesaria un PNG y una foto de
+// producto no gana nada con el PNG. Pero el JPEG NO GUARDA TRANSPARENCIA: al convertir, lo
+// transparente se rellena de un color y aparece un recuadro donde no habia nada.
+//
+// Eso es exactamente lo que le pasaba a un logo subido con fondo transparente: entraba limpio y
+// salia con un recuadro negro detras, y no habia forma de arreglarlo desde el estilo porque el
+// recuadro venia dentro del archivo.
+//
+// Asi que el formato se decide por lo que trae la imagen, no por costumbre: con transparencia,
+// PNG; sin ella, JPEG como siempre.
+export const CALIDAD_JPEG = 0.62;
+export const MAX_LADO = 520;
+
+// Hay transparencia si algun pixel no es del todo opaco. Sale en cuanto encuentra el primero:
+// en una foto normal —que es el caso corriente— no se ahorra nada, pero en un logo, que suele
+// tener la esquina transparente, termina en las primeras decenas de pixeles.
+export function tieneTransparencia(datos) {
+  if (!datos || !datos.length) return false;
+  for (let i = 3; i < datos.length; i += 4) if (datos[i] < 255) return true;
+  return false;
+}
+
+export const formatoDeImagen = (conTransparencia) => (conTransparencia
+  ? { mime: 'image/png', calidad: undefined }
+  : { mime: 'image/jpeg', calidad: CALIDAD_JPEG });
+
 export function compressImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 520;
         let w = img.width, h = img.height;
-        if (w > h && w > maxDim) { h = h * (maxDim / w); w = maxDim; } else if (h > maxDim) { w = w * (maxDim / h); h = maxDim; }
+        if (w > h && w > MAX_LADO) { h = h * (MAX_LADO / w); w = MAX_LADO; } else if (h > MAX_LADO) { w = w * (MAX_LADO / h); h = MAX_LADO; }
         const canvas = document.createElement('canvas');
         canvas.width = w; canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.62));
+        // Si leer los pixeles falla por lo que sea, se sigue por donde se iba antes: una foto
+        // en JPEG. Perder la transparencia es peor que nada, pero no subir la imagen es peor.
+        let conAlfa = false;
+        try { conAlfa = tieneTransparencia(ctx.getImageData(0, 0, canvas.width, canvas.height).data); } catch { conAlfa = false; }
+        const { mime, calidad } = formatoDeImagen(conAlfa);
+        resolve(canvas.toDataURL(mime, calidad));
       };
       img.onerror = reject;
       img.src = e.target.result;

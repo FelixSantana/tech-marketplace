@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { normalizePhone, buildOrderWaLink, EMOJI_GRUPOS, EMOJI_PICKS } from './utils';
+import { createRequire } from 'node:module';
+import { normalizePhone, buildOrderWaLink, EMOJI_GRUPOS, EMOJI_PICKS, tieneTransparencia, formatoDeImagen, CALIDAD_JPEG } from './utils';
+
+const require = createRequire(import.meta.url);
+// Lo que el panel produce tiene que ser algo que el servidor acepte: se comprueba contra el
+// modulo de verdad, no contra una lista copiada aqui que podria quedarse vieja.
+const servidorUpload = require('../../api/_lib/upload-logic.cjs');
 
 const settings = { storeName: 'Synaptic Tech', currency: 'RD$', whatsapp: '+1 857 364 1479' };
 const mouse = { id: 'p1', name: 'Mouse inalámbrico', price: 1200 };
@@ -124,5 +130,41 @@ describe('EMOJI_GRUPOS', () => {
 
   it('ofrece bastante mas que la lista de solo tecnologia que habia', () => {
     expect(EMOJI_PICKS.length).toBeGreaterThan(60);
+  });
+});
+
+describe('el formato con el que se guarda una imagen subida', () => {
+  // Cada pixel son cuatro numeros: rojo, verde, azul y opacidad. 255 es del todo opaco.
+  const pixeles = (...alfas) => new Uint8ClampedArray(alfas.flatMap((a) => [10, 20, 30, a]));
+
+  it('una foto opaca no tiene transparencia', () => {
+    expect(tieneTransparencia(pixeles(255, 255, 255))).toBe(false);
+  });
+
+  it('basta un píxel a medias para que la tenga', () => {
+    expect(tieneTransparencia(pixeles(255, 255, 254))).toBe(true);
+    expect(tieneTransparencia(pixeles(0, 255, 255))).toBe(true);
+  });
+
+  it('sin píxeles no inventa transparencia', () => {
+    expect(tieneTransparencia(new Uint8ClampedArray([]))).toBe(false);
+    expect(tieneTransparencia(null)).toBe(false);
+    expect(tieneTransparencia(undefined)).toBe(false);
+  });
+
+  // Lo que de verdad importa: un logo con fondo transparente NO puede acabar en JPEG, porque
+  // el JPEG rellena lo transparente con un color y le deja un recuadro detras.
+  it('con transparencia guarda PNG, y sin calidad que degrade', () => {
+    expect(formatoDeImagen(true)).toEqual({ mime: 'image/png', calidad: undefined });
+  });
+
+  it('sin transparencia sigue guardando JPEG comprimido, que pesa mucho menos', () => {
+    expect(formatoDeImagen(false)).toEqual({ mime: 'image/jpeg', calidad: CALIDAD_JPEG });
+    expect(CALIDAD_JPEG).toBeLessThan(1);
+  });
+
+  it('el servidor admite los dos formatos que puede devolver', () => {
+    const admitidos = Object.keys(servidorUpload.TIPOS_PERMITIDOS);
+    for (const conAlfa of [true, false]) expect(admitidos).toContain(formatoDeImagen(conAlfa).mime);
   });
 });
