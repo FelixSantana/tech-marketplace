@@ -7,7 +7,11 @@ export default function Header({ settings, theme, onToggleTheme, searchTerm, set
       <header className="hero">
         <div className="brand-row">
           <div className="brand">
-            <div className="mark">{settings.logo ? <img src={settings.logo} alt="Logo" /> : 'ST'}</div>
+            {/* Con logo, el recuadro no pinta nada de su cosecha: el degradado de marca es el
+                relleno de cuando NO hay logo, y detrás de un logo con fondo transparente se
+                vería el violeta por los huecos de la ilustración. La clase va desde aquí y no
+                con :has() en el CSS porque Safari no lo entiende hasta la 15.4. */}
+            <div className={`mark${settings.logo ? ' mark-logo' : ''}`}>{settings.logo ? <img src={settings.logo} alt="Logo" /> : 'ST'}</div>
             <div>
               {/* El h1 de la pagina. No habia ninguno: la pagina entera no declaraba de que
                   trata. El nombre del negocio es lo que corresponde en una portada de catalogo.
