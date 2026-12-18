@@ -30,6 +30,15 @@ function categoriasDeProductos(products) {
   return Array.from(cuenta.values());
 }
 
+// Espejo de categoriasOrdenadas de src/lib/categorias.js. Las razones del orden y del desempate
+// estan escritas alli; aqui basta con saber que los dos tienen que dar exactamente la misma
+// lista, o la pagina se reacomoda sola cuando React releva al HTML del servidor.
+function categoriasOrdenadas(products) {
+  return categoriasDeProductos(products)
+    .slice()
+    .sort((a, b) => b.cuantos - a.cuantos || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
 function buscarCategoria(products, slug) {
   const limpio = String(slug || '').replace(/^\/?c\//, '').replace(/[?#].*$/, '');
   if (!limpio) return null;
@@ -42,4 +51,4 @@ function buscarCategoria(products, slug) {
 const productosDeCategoria = (products, nombre) =>
   (Array.isArray(products) ? products : []).filter((p) => p && String(p.category || '').trim() === nombre);
 
-module.exports = { slugCategoria, rutaCategoria, categoriasDeProductos, buscarCategoria, productosDeCategoria, MAX_SLUG };
+module.exports = { slugCategoria, rutaCategoria, categoriasDeProductos, categoriasOrdenadas, buscarCategoria, productosDeCategoria, MAX_SLUG };
