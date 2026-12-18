@@ -5,7 +5,7 @@ const { resolverEntrega } = require('../_lib/envio.cjs');
 const { limpiarPago } = require('../_lib/pago.cjs');
 const { resolverCupon, usosDeCupones } = require('../_lib/cupones.cjs');
 const { vacio: metricasVacias, registrarEvento } = require('../_lib/metricas.cjs');
-const { SUBS_KEY, configuracion: configPush, avisoDePedido } = require('../_lib/push.cjs');
+const { SUBS_KEY, configuracion: configPush, avisoDePedido, avisoDeSolicitud } = require('../_lib/push.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { ORDERS_KEY, RESERVED_KEY, METRICAS_KEY, CATALOG_KEY, claveDePedidos } = require('../_lib/claves.cjs');
 // Resumen de unidades apartadas por pedidos vigentes. Se guarda aparte para que la tienda lo
@@ -42,6 +42,61 @@ async function registrarCliente(order) {
     return cliente ? cliente.id : '';
   } catch (e) { console.error('alta de cliente desde pedido', e); return ''; }
 }
+// Una solicitud de cotizacion hecha desde la tienda: /api/orders?recurso=solicitud.
+//
+// POR QUE VIVE AQUI Y NO EN cotizaciones-handler.cjs. Ese archivo no tiene ni una operacion
+// publica, y su reparto se hace DESPUES de comprobar el token justamente para que no pueda
+// tenerla. Colar aqui dentro la primera via abierta de las cotizaciones habria convertido esa
+// garantia en una cuestion de leerse bien el archivo. Esta es publica, asi que vive al lado de
+// la otra cosa publica que hace esta funcion, antes del control de token y con su mismo freno
+// por IP.
+//
+// Lo que crea NO es una orden: no aparta inventario, no descuenta stock y no tiene precio. Es
+// una cotizacion en estado "solicitada" que el dueño termina de rellenar.
+async function crearSolicitud(req, res, body) {
+  const { COTIZACIONES_KEY, MAX_GUARDADAS, crearCotizacion } = require('../_lib/cotizaciones.cjs');
+  const { faltaEnSolicitud, limpiarSolicitud, cotizacionDeSolicitud, clienteDeSolicitud } = require('../_lib/solicitud.cjs');
+
+  const falta = faltaEnSolicitud(body);
+  if (falta) return res.status(400).json({ error: 'SOLICITUD_INCOMPLETA', campo: falta.campo, message: falta.mensaje });
+
+  const solicitud = limpiarSolicitud(body);
+  // El alta en la agenda va antes de crear el papel, para que la cotizacion nazca ya apuntando
+  // a su ficha de cliente. Si falla, se sigue igual: el clienteId queda vacio y la solicitud se
+  // guarda de todos modos. Perder el alta se arregla despues; perder la solicitud, no.
+  let clienteId = '';
+  try {
+    const { CLIENTES_KEY: CK, registrarDePedido } = require('../_lib/clientes.cjs');
+    const lista = (await kvGet(CK)) || [];
+    const { lista: nueva, cliente } = registrarDePedido(lista, clienteDeSolicitud(solicitud));
+    if (nueva !== lista) await kvSet(CK, nueva);
+    clienteId = cliente ? cliente.id : '';
+  } catch (e) { console.error('alta de cliente desde solicitud', e); }
+
+  const lista = (await kvGet(COTIZACIONES_KEY)) || [];
+  const cotizacion = crearCotizacion({ ...cotizacionDeSolicitud(solicitud), clienteId }, lista);
+  lista.unshift(cotizacion);
+  await kvSet(COTIZACIONES_KEY, lista.slice(0, MAX_GUARDADAS));
+
+  try { await avisarDeLaSolicitud({ ...solicitud, id: cotizacion.id }, req); }
+  catch (e) { console.error('aviso de solicitud', e); }
+
+  // Al visitante se le devuelve lo justo para confirmarle que llego: ni la cotizacion entera,
+  // que lleva datos internos, ni su identificador, que no le sirve de nada y es una puerta.
+  return res.status(201).json({ ok: true });
+}
+
+async function avisarDeLaSolicitud(solicitud, req) {
+  const cfg = configPush(process.env);
+  if (!cfg.listo) return;
+  const subs = (await kvGet(SUBS_KEY)) || [];
+  if (!subs.length) return;
+  const { enviarATodos, sujeto } = require('../_lib/push-envio.cjs');
+  const catalog = await getCatalog();
+  const { muertas } = await enviarATodos(subs, avisoDeSolicitud(solicitud, catalog.settings || {}), cfg, sujeto(cfg, req));
+  if (muertas.length) await kvSet(SUBS_KEY, subs.filter((s) => !muertas.includes(s.endpoint)));
+}
+
 // Avisar al telefono del dueño. Va al final y en su propio try a proposito: el pedido ya esta
 // guardado y confirmado al cliente, asi que un fallo del servicio de push —o unas claves sin
 // configurar— no puede devolver un error por algo que SI salio bien.
@@ -73,7 +128,22 @@ module.exports = async function handler(req, res) {
     const esCotizacion = recurso === 'cotizaciones';
     const esFactura = recurso === 'facturas';
     const esCliente = recurso === 'clientes';
-    const isPublicCreate = !esCotizacion && !esFactura && !esCliente && req.method === 'POST' && body.source === 'whatsapp_checkout';
+    // La via publica de las solicitudes de cotizacion. Va ANTES del control de token, como la
+    // creacion de pedidos, y con el mismo freno por IP: las dos son puertas abiertas a la
+    // calle. Su modulo se carga dentro de crearSolicitud y no arriba, por lo mismo que el de
+    // las cotizaciones y el de push: un problema suyo no puede tumbar este archivo y con el la
+    // creacion de pedidos, que es lo unico que esta tienda no se puede permitir perder.
+    const esSolicitud = recurso === 'solicitud';
+    if (esSolicitud) {
+      if (req.method !== 'POST') return res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+      if (!(await rateLimitPublic(req))) return res.status(429).json({ error: 'RATE_LIMIT', message: 'Demasiadas solicitudes. Intenta nuevamente en un minuto.' });
+      try { return await crearSolicitud(req, res, body); }
+      catch (e) { console.error('solicitud de cotizacion', e); return res.status(500).json({ error: 'SERVER_ERROR', message: 'No se pudo enviar la solicitud. Intenta de nuevo.' }); }
+    }
+    // `esSolicitud` entra tambien en esta lista aunque arriba ya se haya respondido: si alguien
+    // mueve el bloque de sitio, un POST con source=whatsapp_checkout y recurso=solicitud no
+    // puede acabar creando una orden de verdad por el camino de al lado.
+    const isPublicCreate = !esCotizacion && !esFactura && !esCliente && !esSolicitud && req.method === 'POST' && body.source === 'whatsapp_checkout';
     if (isPublicCreate) { if (!(await rateLimitPublic(req))) return res.status(429).json({ error: 'RATE_LIMIT', message: 'Demasiados pedidos. Intenta nuevamente en un minuto.' }); const customerName = cleanText(body.customerName || body.name, 120); const phone = cleanPhone(body.phone || body.customerPhone); if (customerName.length < 2 || phone.length < 8) return res.status(400).json({ error: 'INVALID_CUSTOMER', message: 'Nombre y WhatsApp son obligatorios.' }); const catalog = await getCatalog(); const orders = (await kvGet(ORDERS_KEY)) || []; const items = buildPublicItems(body.products, catalog, reservasDeOrdenes(orders)); const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0); const entrega = resolverEntrega(catalog.settings, body, subtotal); const cupon = resolverCupon(catalog.settings, body.cupon, subtotal); const order = makeOrder({ ...body, customerName, phone }, items, 'whatsapp_checkout', entrega, cupon); order.clienteId = await registrarCliente(order); orders.unshift(order); const guardadas = orders.slice(0, 1000); await kvSet(ORDERS_KEY, guardadas); await kvSet(RESERVED_KEY, reservasDeOrdenes(guardadas)); try { await kvSet(METRICAS_KEY, registrarEvento((await kvGet(METRICAS_KEY)) || metricasVacias(), 'pedido')); } catch (e) { console.error('metricas pedido', e); } try { await avisarDelPedido(order, catalog, req); } catch (e) { console.error('aviso de pedido', e); } return res.status(201).json({ ok: true, order: { id: order.id, total: order.total, status: order.status } }); }
     const auth = await requireAdmin(req); if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
     // El modulo de cotizaciones se carga AQUI y no arriba, por la misma razon que push-envio:

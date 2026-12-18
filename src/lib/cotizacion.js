@@ -37,6 +37,10 @@ export const MONEDAS = ['RD$', 'US$', 'EUR'];
 // la fecha y los dias de validez, asi que ninguna cotizacion se queda marcada como vigente por
 // el simple hecho de que nadie volvio a abrirla.
 export const ESTADOS = [
+  // Lo que escribió un cliente desde la tienda y todavía no tiene precio. Va primero porque es
+  // donde empieza el ciclo, y separado de "borrador" a propósito: un borrador lo empezó el
+  // dueño y puede esperar; una solicitud tiene a alguien esperando respuesta al otro lado.
+  { valor: 'solicitada', nombre: 'Solicitada' },
   { valor: 'borrador', nombre: 'Borrador' },
   { valor: 'enviada', nombre: 'Enviada' },
   { valor: 'aceptada', nombre: 'Aceptada' },
@@ -45,7 +49,12 @@ export const ESTADOS = [
 
 const VALORES = new Set(ESTADOS.map((e) => e.valor));
 
-export const nombreDeEstado = (valor) => (ESTADOS.find((e) => e.valor === valor) || ESTADOS[0]).nombre;
+// El respaldo es 'borrador' por su nombre y no por su posición en la lista: es el estado con el
+// que el servidor rellena una cotización sin estado válido, así que un valor desconocido tiene
+// que verse como lo que realmente se guardó. Cuando dependía de ESTADOS[0], meter un estado
+// nuevo al principio de la lista cambiaba de paso lo que se enseña ante un dato corrupto.
+const POR_DEFECTO = 'borrador';
+export const nombreDeEstado = (valor) => (ESTADOS.find((e) => e.valor === valor) || ESTADOS.find((e) => e.valor === POR_DEFECTO)).nombre;
 
 // --- Lineas ---
 

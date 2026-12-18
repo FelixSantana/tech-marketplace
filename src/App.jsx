@@ -8,6 +8,7 @@ import ProductGrid from './components/ProductGrid';
 import ProductDetail from './components/ProductDetail';
 import CartModal from './components/CartModal';
 import CheckoutModal from './components/CheckoutModal';
+import SolicitudModal from './components/SolicitudModal';
 import Toast from './components/Toast';
 import { SetupModal, LoginModal } from './components/admin/AuthModals';
 // El panel entra por import() dinamico: asi NO viaja en lo que descarga un visitante de la
@@ -86,6 +87,22 @@ export default function App() {
     if (window.location.pathname !== ruta) window.history.pushState({ categoria: nombre }, '', ruta);
   }, []);
   const [modal, setModal] = useState(null);
+
+  // Abrir y cerrar el formulario de cotización dejando la dirección coherente con lo que se ve.
+  //
+  // La dirección cambia —/cotizar— en vez de abrir el modal a secas, porque es un enlace que la
+  // gente comparte: cabe en una respuesta de WhatsApp, en la biografía de Instagram o en una
+  // tarjeta. Si no tuviera dirección propia, no habría forma de mandar a nadie directo aquí.
+  const abrirSolicitud = useCallback(() => {
+    setModal('solicitud');
+    if (window.location.pathname.replace(/\/$/, '') !== '/cotizar') window.history.pushState({ solicitud: true }, '', '/cotizar');
+  }, []);
+  // Al cerrar se vuelve a donde estuviera, y si se entró directo por /cotizar, a la portada:
+  // dejar esa dirección puesta con el formulario cerrado haría que recargar lo abriera otra vez.
+  const cerrarSolicitud = useCallback(() => {
+    setModal(null);
+    if (window.location.pathname.replace(/\/$/, '') === '/cotizar') window.history.pushState({}, '', '/');
+  }, []);
   const [checkoutItems, setCheckoutItems] = useState([]);
   const [checkoutFromCart, setCheckoutFromCart] = useState(false);
   // Se resuelve al inicializar para que no parpadee la tienda antes de abrirse el panel.
@@ -113,9 +130,14 @@ export default function App() {
   // filtro puesto. El boton Atras del navegador pasa por aqui tambien, asi que deshace las dos
   // cosas en el orden en que se hicieron.
   useEffect(() => {
-    if (!products.length) return;
     const desdeRuta = () => {
       const ruta = window.location.pathname;
+      // /cotizar abre el formulario de solicitud. Se resuelve ANTES de mirar si hay catalogo
+      // porque es la unica ruta que no habla de productos: pedir una cotizacion de algo que no
+      // esta publicado tiene que funcionar aunque el catalogo no haya cargado todavia —o
+      // precisamente entonces, que es cuando el visitante no encuentra lo que busca—.
+      if (ruta.replace(/\/$/, '') === '/cotizar') { setDetailProductId(null); setActiveCategory('Todos'); setModal('solicitud'); return; }
+      if (!products.length) return;
       if (ruta.startsWith('/p/')) {
         const p = buscarPorSlug(products, ruta);
         setDetailProductId(p ? p.id : null);
@@ -196,8 +218,8 @@ export default function App() {
   const handleCartCheckout = useCallback(() => { const items = cart.map((ci) => { const product = disponibles.find((p) => p.id === ci.productId); return product ? { product, qty: ci.qty, variantId: ci.variantId || null } : null; }).filter(Boolean); if (!items.length) return showToast('Tu carrito está vacío.'); setModal(null); startCheckout(items, true); }, [cart, disponibles, startCheckout, showToast]);
   const handleLogout = () => { setAdminToken(''); setModal(null); showToast('Sesión cerrada'); };
 
-  return <div id="app"><TopBar settings={settings} /><Header settings={settings} theme={theme} onToggleTheme={() => setTheme((t) => t === 'light' ? 'dark' : 'light')} searchTerm={searchTerm} setSearchTerm={setSearchTerm} cartCount={cartCount} cartTotal={cartTotal} onOpenCart={() => setModal('cart')} encabezado={activeCategory !== 'Todos' ? activeCategory : ''} /><CategoryChips products={products} activeCategory={activeCategory} onElegir={irACategoria} /><main><TrustBadges settings={settings} />{loadError && !loading ? <div className="empty-state" style={{ padding: '70px 20px' }}><div className="glyph"><IconoEnchufe size={34} /></div><h3>No se pudo conectar con el catálogo</h3><p>{loadError}</p></div> : <ProductGrid products={disponibles} allProducts={disponibles} settings={settings} activeCategory={activeCategory} searchTerm={searchTerm} onOpenDetail={abrirDetalle} onAddCart={handleAddCart} onOrderWhatsApp={handleSingleOrder} />}</main><StoreFooter settings={settings} />
+  return <div id="app"><TopBar settings={settings} /><Header settings={settings} theme={theme} onToggleTheme={() => setTheme((t) => t === 'light' ? 'dark' : 'light')} searchTerm={searchTerm} setSearchTerm={setSearchTerm} cartCount={cartCount} cartTotal={cartTotal} onOpenCart={() => setModal('cart')} encabezado={activeCategory !== 'Todos' ? activeCategory : ''} /><CategoryChips products={products} activeCategory={activeCategory} onElegir={irACategoria} /><main><TrustBadges settings={settings} />{loadError && !loading ? <div className="empty-state" style={{ padding: '70px 20px' }}><div className="glyph"><IconoEnchufe size={34} /></div><h3>No se pudo conectar con el catálogo</h3><p>{loadError}</p></div> : <ProductGrid products={disponibles} allProducts={disponibles} settings={settings} activeCategory={activeCategory} searchTerm={searchTerm} onOpenDetail={abrirDetalle} onAddCart={handleAddCart} onOrderWhatsApp={handleSingleOrder} />}</main><StoreFooter settings={settings} onCotizar={abrirSolicitud} />
     <button className="cart-fab" onClick={() => setModal('cart')} title="Ver carrito" aria-label="Ver carrito"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>{cartCount > 0 && <span className="cart-badge" style={{ display: 'flex' }}>{cartCount}</span>}</button>
     {isAdminRoute && <button className="admin-fab admin-settings-fab" onClick={openAdmin} title="Panel de administrador" aria-label="Panel de administrador"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.02-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.37-.31-.6-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98L14.5 2.42C14.47 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.5.42L9.12 5.07c-.61.25-1.18.59-1.69.98l-2.49-1c-.23-.08-.48 0-.6.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.08.65-.08.98s.03.66.08.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.37.31.6.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.04.24.25.42.5.42h4c.25 0 .46-.18.5-.42l.38-2.65c.61-.25 1.18-.58 1.69-.98l2.49 1c.23.08.48 0 .6-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg></button>}
-    <Toast message={message} visible={visible} />{detailProductId && disponibles.some((p) => p.id === detailProductId) && <ProductDetail product={disponibles.find((p) => p.id === detailProductId)} settings={settings} onClose={cerrarDetalle} onAddCart={(id, qty, variantId) => { handleAddCart(id, qty, variantId); cerrarDetalle(); }} onOrderWhatsApp={handleSingleOrder} showToast={showToast} />}{modal === 'cart' && <CartModal cart={cart} products={disponibles} settings={settings} onClose={() => setModal(null)} onUpdateQty={updateCartQty} onRemove={removeFromCart} onClear={clearCart} onCheckout={handleCartCheckout} showToast={showToast} />}{modal === 'checkout' && <CheckoutModal items={checkoutItems} settings={settings} onClose={() => { setModal(null); setCheckoutItems([]); setCheckoutFromCart(false); }} onOrderCreated={() => { if (checkoutFromCart) clearCart(); showToast('Pedido registrado correctamente'); }} showToast={showToast} />}{modal === 'setup' && <SetupModal authRequest={authRequest} setAdminToken={setAdminToken} showToast={showToast} onGoLogin={() => setModal('login')} onSetupComplete={handleSetupComplete} />}{modal === 'login' && <LoginModal authRequest={authRequest} setAdminToken={setAdminToken} onLoginSuccess={() => setModal('admin')} onClose={() => setModal(null)} showToast={showToast} />}{modal === 'admin' && <Suspense fallback={<div className="overlay"><div className="panel" style={{ textAlign: 'center', padding: 40 }}>Abriendo el panel…</div></div>}><AdminPanel products={products} reservas={reservas} categories={categories} setCategories={setCategories} settings={settings} saveCatalog={saveCatalog} refreshCatalog={() => fetchCatalog({ silent: true })} adminToken={adminToken} authRequest={authRequest} setAdminToken={setAdminToken} onClose={() => setModal(null)} onLogout={handleLogout} showToast={showToast} /></Suspense>}</div>;
+    <Toast message={message} visible={visible} />{detailProductId && disponibles.some((p) => p.id === detailProductId) && <ProductDetail product={disponibles.find((p) => p.id === detailProductId)} settings={settings} onClose={cerrarDetalle} onAddCart={(id, qty, variantId) => { handleAddCart(id, qty, variantId); cerrarDetalle(); }} onOrderWhatsApp={handleSingleOrder} showToast={showToast} />}{modal === 'cart' && <CartModal cart={cart} products={disponibles} settings={settings} onClose={() => setModal(null)} onUpdateQty={updateCartQty} onRemove={removeFromCart} onClear={clearCart} onCheckout={handleCartCheckout} showToast={showToast} />}{modal === 'solicitud' && <SolicitudModal onClose={cerrarSolicitud} />}{modal === 'checkout' && <CheckoutModal items={checkoutItems} settings={settings} onClose={() => { setModal(null); setCheckoutItems([]); setCheckoutFromCart(false); }} onOrderCreated={() => { if (checkoutFromCart) clearCart(); showToast('Pedido registrado correctamente'); }} showToast={showToast} />}{modal === 'setup' && <SetupModal authRequest={authRequest} setAdminToken={setAdminToken} showToast={showToast} onGoLogin={() => setModal('login')} onSetupComplete={handleSetupComplete} />}{modal === 'login' && <LoginModal authRequest={authRequest} setAdminToken={setAdminToken} onLoginSuccess={() => setModal('admin')} onClose={() => setModal(null)} showToast={showToast} />}{modal === 'admin' && <Suspense fallback={<div className="overlay"><div className="panel" style={{ textAlign: 'center', padding: 40 }}>Abriendo el panel…</div></div>}><AdminPanel products={products} reservas={reservas} categories={categories} setCategories={setCategories} settings={settings} saveCatalog={saveCatalog} refreshCatalog={() => fetchCatalog({ silent: true })} adminToken={adminToken} authRequest={authRequest} setAdminToken={setAdminToken} onClose={() => setModal(null)} onLogout={handleLogout} showToast={showToast} /></Suspense>}</div>;
 }

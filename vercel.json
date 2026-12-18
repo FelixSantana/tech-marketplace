@@ -15,6 +15,10 @@
       "destination": "/api/portada?categoria=:categoria"
     },
     {
+      "source": "/cotizar",
+      "destination": "/api/portada"
+    },
+    {
       "source": "/admin",
       "destination": "/admin.html"
     },

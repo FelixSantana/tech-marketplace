@@ -503,3 +503,143 @@ describe('el cliente que llega con un pedido', () => {
     expect(datos.synaptic_clientes).toBeUndefined();
   });
 });
+
+// La via publica de las solicitudes de cotizacion: /api/orders?recurso=solicitud.
+//
+// Vive en esta funcion y no en cotizaciones-handler porque aquella no tiene ni una operacion
+// publica —su reparto va DESPUES del control de token, justamente para que no pueda tenerla—.
+// Lo que se vigila aqui es que esta puerta abierta no se lleve por delante nada de lo de al
+// lado: que no cree ordenes, que no toque inventario y que no pueda colarse por el camino de
+// los pedidos.
+function peticionDeSolicitud(extra = {}) {
+  return {
+    method: 'POST',
+    headers: { 'x-forwarded-host': 'mi-tienda.com' },
+    socket: { remoteAddress: '5.6.7.8' },
+    query: { recurso: 'solicitud' },
+    body: { nombre: 'Ana Pérez', telefono: '809-555-1234', necesita: 'Quince laptops para la oficina', ...extra },
+  };
+}
+
+describe('pedir una cotización desde la tienda', () => {
+  it('se guarda como cotización solicitada, sin token ninguno', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()(peticionDeSolicitud(), res);
+
+    expect(res.codigo).toBe(201);
+    expect(res.cuerpo.ok).toBe(true);
+    expect(datos.synaptic_cotizaciones).toHaveLength(1);
+    const cot = datos.synaptic_cotizaciones[0];
+    expect(cot.estado).toBe('solicitada');
+    expect(cot.cliente).toBe('Ana Pérez');
+    expect(cot.clienteTelefono).toBe('8095551234');
+    expect(cot.nota).toContain('Quince laptops para la oficina');
+  });
+
+  // UNA SOLICITUD NO ES UNA VENTA. Si creara una orden, apartaria unidades de un inventario que
+  // nadie ha comprado y la tienda enseñaria menos stock del que tiene.
+  it('no crea ninguna orden ni aparta inventario', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    await cargarHandler()(peticionDeSolicitud(), respuesta());
+
+    expect(datos.synaptic_orders).toBeUndefined();
+    expect(datos.synaptic_reservas).toBeUndefined();
+    expect(datos.synaptic_catalog.products[0].stockQty).toBe(5);
+  });
+
+  // El cinturon y los tirantes: aunque alguien mande el cuerpo de un pedido con este recurso,
+  // no puede salir una orden por el camino de al lado.
+  it('un cuerpo de pedido con este recurso tampoco crea una orden', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()(peticionDeSolicitud({ source: 'whatsapp_checkout', customerName: 'Jose', products: [{ productId: 'p1', quantity: 1 }] }), res);
+
+    expect(datos.synaptic_orders).toBeUndefined();
+    expect(res.codigo).toBe(201);
+    expect(datos.synaptic_cotizaciones).toHaveLength(1);
+  });
+
+  it('da de alta al cliente en la agenda', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    await cargarHandler()(peticionDeSolicitud({ correo: 'ana@ejemplo.com' }), respuesta());
+
+    expect(datos.synaptic_clientes).toHaveLength(1);
+    expect(datos.synaptic_clientes[0].telefono).toBe('8095551234');
+    expect(datos.synaptic_cotizaciones[0].clienteId).toBe(datos.synaptic_clientes[0].id);
+  });
+
+  // La misma leccion que con los pedidos: lo que no se puede perder es la solicitud.
+  it('LA SOLICITUD SE GUARDA AUNQUE LA AGENDA ESTÉ ROTA', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler({ rompiendoClientes: true })(peticionDeSolicitud(), res);
+
+    expect(res.codigo).toBe(201);
+    expect(datos.synaptic_cotizaciones).toHaveLength(1);
+    expect(datos.synaptic_cotizaciones[0].clienteId).toBe('');
+  });
+
+  it('se guarda aunque el módulo de avisos no se pueda cargar', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO, synaptic_push_subs: [{ endpoint: 'https://x/y', keys: { p256dh: 'a', auth: 'b' } }] });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler({ rompiendoWebPush: true })(peticionDeSolicitud(), res);
+
+    expect(res.codigo).toBe(201);
+    expect(datos.synaptic_cotizaciones).toHaveLength(1);
+  });
+
+  it('rechaza lo que le falta y dice qué campo es', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    for (const [campo, valor] of [['nombre', ''], ['telefono', '12'], ['necesita', 'hola']]) {
+      const res = respuesta();
+      await cargarHandler()(peticionDeSolicitud({ [campo]: valor }), res);
+      expect(res.codigo).toBe(400);
+      expect(res.cuerpo.campo).toBe(campo);
+      expect(res.cuerpo.message).toBeTruthy();
+    }
+    expect(datos.synaptic_cotizaciones).toBeUndefined();
+  });
+
+  it('no se pueden leer las cotizaciones por esta puerta', async () => {
+    const { fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO, synaptic_cotizaciones: [{ id: 'cot_1', cliente: 'Secreto' }] });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()({ ...peticionDeSolicitud(), method: 'GET' }, res);
+
+    expect(res.codigo).toBe(405);
+    expect(JSON.stringify(res.cuerpo)).not.toContain('Secreto');
+  });
+
+  // Sin freno, esta puerta llena la lista de cotizaciones —que tiene tope— de basura, y empuja
+  // fuera las solicitudes de verdad.
+  it('corta a quien mande demasiadas seguidas', async () => {
+    const { datos, fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const handler = cargarHandler();
+    let cortadas = 0;
+    for (let i = 0; i < 12; i += 1) {
+      const res = respuesta();
+      await handler(peticionDeSolicitud(), res);
+      if (res.codigo === 429) cortadas += 1;
+    }
+    expect(cortadas).toBeGreaterThan(0);
+    expect(datos.synaptic_cotizaciones.length).toBeLessThan(12);
+  });
+
+  it('lo que se le devuelve al visitante no lleva datos de dentro', async () => {
+    const { fetchFalso } = kvEnMemoria({ synaptic_catalog: CATALOGO });
+    global.fetch = fetchFalso;
+    const res = respuesta();
+    await cargarHandler()(peticionDeSolicitud(), res);
+
+    expect(res.cuerpo).toEqual({ ok: true });
+  });
+});

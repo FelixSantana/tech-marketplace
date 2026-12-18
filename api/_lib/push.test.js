@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { rutaDeOrden } from '../../src/lib/avisoRuta.js';
 
 const require = createRequire(import.meta.url);
-const { configuracion, esSuscripcionValida, conSuscripcion, sinSuscripcion, estaMuerta, avisoDePedido, MAX_DISPOSITIVOS } = require('./push.cjs');
+const { configuracion, esSuscripcionValida, conSuscripcion, sinSuscripcion, estaMuerta, avisoDePedido, avisoDeSolicitud, MAX_DISPOSITIVOS } = require('./push.cjs');
 
 const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'clave-publica', auth: 'secreto' } };
 
@@ -139,5 +139,54 @@ describe('el texto del aviso', () => {
 
   it('usa la moneda de la tienda cuando es una moneda', () => {
     expect(avisoDePedido(pedido, { currency: 'US$' }).title).toBe('Pedido nuevo · US$ 500');
+  });
+});
+
+// El aviso de una solicitud de cotizacion tiene texto propio, y no es un capricho: un pedido ya
+// esta vendido y puede esperar a mañana; una solicitud es alguien comparando precios ahora
+// mismo, probablemente con otras dos tiendas abiertas. Si los dos avisos se parecieran, el
+// dueño trataria igual dos cosas que no lo son.
+describe('el aviso de una solicitud de cotización', () => {
+  const solicitud = { id: 'cot_1', nombre: 'Ana Pérez', empresa: 'Ferretería del Este', necesita: 'Quince laptops para la oficina' };
+
+  it('se distingue de un pedido a simple vista', () => {
+    const a = avisoDeSolicitud(solicitud, { storeName: 'Tienda' });
+    expect(a.title.toLowerCase()).toContain('cotización');
+    expect(a.title.toLowerCase()).not.toContain('pedido');
+  });
+
+  it('dice quién y qué', () => {
+    const a = avisoDeSolicitud(solicitud, {});
+    expect(a.title).toContain('Ferretería del Este');
+    expect(a.body).toContain('Ana Pérez');
+    expect(a.body).toContain('Quince laptops');
+  });
+
+  it('sin empresa sigue teniendo título', () => {
+    expect(avisoDeSolicitud({ ...solicitud, empresa: '' }, {}).title).toBeTruthy();
+  });
+
+  // No lleva importe porque todavia no hay precio: eso es justo lo que falta por poner.
+  it('no inventa un importe', () => {
+    const a = avisoDeSolicitud(solicitud, { currency: 'RD$' });
+    expect(`${a.title} ${a.body}`).not.toMatch(/RD\$|\d{3,}/);
+  });
+
+  it('recorta lo que no cabe en una línea de aviso', () => {
+    const a = avisoDeSolicitud({ ...solicitud, necesita: 'z'.repeat(400) }, {});
+    expect(a.body.length).toBeLessThan(140);
+    expect(a.body.endsWith('…')).toBe(true);
+  });
+
+  it('aguanta una solicitud vacía', () => {
+    const a = avisoDeSolicitud({}, {});
+    expect(a.title).toBeTruthy();
+    expect(a.body).toBeTruthy();
+    expect(a.url).toBe('/admin');
+  });
+
+  // Dos solicitudes seguidas no pueden taparse la una a la otra.
+  it('cada una lleva su etiqueta', () => {
+    expect(avisoDeSolicitud({ id: 'cot_1' }, {}).tag).not.toBe(avisoDeSolicitud({ id: 'cot_2' }, {}).tag);
   });
 });
