@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
-import { slugCategoria, rutaCategoria, categoriasDeProductos, buscarCategoria, productosDeCategoria } from './categorias';
+import { slugCategoria, rutaCategoria, categoriasDeProductos, categoriasOrdenadas, buscarCategoria, productosDeCategoria } from './categorias';
 
 const require = createRequire(import.meta.url);
 const servidor = require('../../api/_lib/categorias.cjs');
@@ -113,5 +113,45 @@ describe('la copia del servidor dice lo mismo', () => {
   });
   it('mismo filtro', () => {
     expect(servidor.productosDeCategoria(productos, 'Laptops')).toEqual(productosDeCategoria(productos, 'Laptops'));
+  });
+});
+
+describe('el orden de la columna de categorías', () => {
+  const surtido = [
+    { id: 'a', name: 'A', category: 'Redes' },
+    { id: 'b', name: 'B', category: 'Mouse' },
+    { id: 'c', name: 'C', category: 'Mouse' },
+    { id: 'd', name: 'D', category: 'Cables' },
+    { id: 'e', name: 'E', category: 'Mouse' },
+    { id: 'f', name: 'F', category: 'Cables' },
+    { id: 'g', name: 'G', category: 'Audio' },
+  ];
+
+  it('pone delante la que más productos tiene', () => {
+    expect(categoriasOrdenadas(surtido).map((c) => c.nombre)).toEqual(['Mouse', 'Cables', 'Audio', 'Redes']);
+  });
+
+  // Audio y Redes tienen un producto cada una. Sin desempate quedarian en el orden en que
+  // estan guardadas, y ese orden cambia cada vez que se edita el catalogo: los enlaces
+  // bailarian de sitio entre una visita y la siguiente.
+  it('desempata por nombre, no por el orden en que estén guardadas', () => {
+    const alReves = categoriasOrdenadas(surtido.slice().reverse()).map((c) => c.nombre);
+    expect(alReves).toEqual(['Mouse', 'Cables', 'Audio', 'Redes']);
+  });
+
+  it('se lleva la cuenta de cada una', () => {
+    expect(categoriasOrdenadas(surtido).map((c) => c.cuantos)).toEqual([3, 2, 1, 1]);
+  });
+
+  it('no inventa categorías cuando no hay productos', () => {
+    expect(categoriasOrdenadas([])).toEqual([]);
+    expect(categoriasOrdenadas(null)).toEqual([]);
+  });
+
+  // Si los dos lados ordenaran distinto, la columna se reacomodaria sola al montar React.
+  it('el servidor ordena exactamente igual que la tienda', () => {
+    for (const lista of [surtido, surtido.slice().reverse(), productos, []]) {
+      expect(servidor.categoriasOrdenadas(lista)).toEqual(categoriasOrdenadas(lista));
+    }
   });
 });

@@ -21,7 +21,7 @@
 
 const { slugProducto } = require('./rutas.cjs');
 const { nombreDeTienda } = require('./tienda.cjs');
-const { categoriasDeProductos, rutaCategoria, productosDeCategoria } = require('./categorias.cjs');
+const { categoriasOrdenadas, rutaCategoria, productosDeCategoria } = require('./categorias.cjs');
 const { tituloDePortada, tituloDeCategoria } = require('./titulos.cjs');
 const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
 const { monedaIso } = require('./moneda.cjs');
@@ -108,19 +108,29 @@ function encabezadoDePagina(catalog, categoria) {
   ].join('');
 }
 
-// Los enlaces a las categorías, con las mismas clases que los chips de la tienda.
+// Los enlaces a las categorías, con el mismo marcado EXACTO que pinta src/components/Categorias.jsx.
 //
-// Son la razón de que las páginas de categoría se puedan descubrir: hasta que existieron, el
-// filtro era un <button> y no llevaba a ninguna parte.
+// Que sea exacto no es manía de orden: este HTML es lo que se ve hasta que React monta. Si aquí
+// faltara el contador, o el orden fuera otro, la columna se reacomodaría sola a los dos
+// segundos de abrir la página y parecería que la tienda está rota.
+//
+// Son además la razón de que las páginas de categoría se puedan descubrir: hasta que existieron,
+// el filtro era un <button> y no llevaba a ninguna parte.
 function enlacesDeCategorias(catalog, categoria) {
-  const cats = categoriasDeProductos((catalog && catalog.products) || []);
+  const productos = (catalog && catalog.products) || [];
+  const cats = categoriasOrdenadas(productos);
   if (!cats.length) return '';
-  const activa = (c) => (c === categoria ? ' active' : '');
-  const chips = [
-    `<a class="chip${categoria ? '' : ' active'}" href="/">Todos</a>`,
-    ...cats.map((c) => `<a class="chip${activa(c.nombre)}" href="${escapar(rutaCategoria(c.nombre))}">${escapar(c.nombre)}</a>`),
+  const enlace = (nombre, href, cuantos) => [
+    `<a class="cat${nombre === (categoria || 'Todos') ? ' active' : ''}" href="${escapar(href)}">`,
+    `<span class="cat-nombre">${escapar(nombre)}</span>`,
+    `<span class="cat-n">${cuantos}</span>`,
+    '</a>',
+  ].join('');
+  const enlaces = [
+    enlace('Todos', '/', productos.length),
+    ...cats.map((c) => enlace(c.nombre, rutaCategoria(c.nombre), c.cuantos)),
   ];
-  return `<nav class="chips" aria-label="Categorías">${chips.join('')}</nav>`;
+  return `<nav class="cats" aria-label="Categorías"><span class="cats-titulo" aria-hidden="true">Categorías</span>${enlaces.join('')}</nav>`;
 }
 
 // Las tarjetas, con las mismas clases que las de verdad.
@@ -259,10 +269,16 @@ function inyectarPortada(html, { catalog, base, categoria = '' }) {
   // El contenido va DENTRO de #root a proposito: React lo vacia al montar, asi que el visitante
   // nunca ve las dos versiones a la vez.
   const tarjetas = tarjetasDePortada(catalog, categoria);
+  // Las categorías van DENTRO de <main>, junto a la rejilla y dentro del mismo .catalogo, porque
+  // ahora son una columna a su lado y no una franja por encima. Misma estructura que arma
+  // App.jsx: si no coincidiera, la página daría un salto al montar React.
+  const catalogo = [
+    enlacesDeCategorias(catalog, categoria),
+    tarjetas ? `<div class="catalogo-cuerpo"><div class="grid">${tarjetas}</div></div>` : '',
+  ].filter(Boolean).join('');
   const cuerpo = [
     encabezadoDePagina(catalog, categoria),
-    enlacesDeCategorias(catalog, categoria),
-    tarjetas ? `<main><div class="grid">${tarjetas}</div></main>` : '',
+    catalogo ? `<main><div class="catalogo">${catalogo}</div></main>` : '',
   ].filter(Boolean).join('');
 
   const conCuerpo = html.replace(ROOT_VACIO, `<div id="root">${cuerpo}</div>`);

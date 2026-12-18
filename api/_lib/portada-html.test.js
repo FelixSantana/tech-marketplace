@@ -50,7 +50,8 @@ describe('los productos en el HTML de la portada', () => {
   it('van dentro de #root, para que React los sustituya', () => {
     // Fuera de #root se quedarian para siempre y el visitante veria el catalogo dos veces.
     expect(html).toMatch(/<div id="root"><header class="hero">/);
-    expect(html).toMatch(/<main><div class="grid">/);
+    expect(html).toMatch(/<main><div class="catalogo">/);
+    expect(html).toMatch(/<div class="catalogo-cuerpo"><div class="grid">/);
   });
 
   it('con el precio y la moneda de la tienda', () => {
@@ -181,7 +182,21 @@ describe('cuando algo no cuadra', () => {
     const vacia = inyectarPortada(HTML, { catalog: { settings: { storeName: 'Tienda' }, products: [] }, base: BASE });
     expect(vacia).toContain('<h1 class="brand-name">Tienda</h1>');
     expect(vacia).not.toContain('class="grid"');
-    expect(vacia).not.toContain('class="chips"');
+    expect(vacia).not.toContain('class="cats"');
+    // Sin rejilla tampoco hay <main>: un main vacio es una caja de aire en la pagina.
+    expect(vacia).not.toContain('<main>');
+  });
+
+  // Hay productos, pero ninguno tiene categoria. La columna no se pinta y la rejilla se queda
+  // con todo el ancho: un hueco de 214px vacio a la izquierda seria peor que no tener columna.
+  it('con productos pero sin categorías, la rejilla va sola', () => {
+    const html = inyectarPortada(HTML, {
+      catalog: { settings: { storeName: 'Tienda' }, products: [{ id: 'p_1_aaaaaa', name: 'Un equipo', price: 100 }] },
+      base: BASE,
+    });
+    expect(html).toContain('class="grid"');
+    expect(html).not.toContain('class="cats"');
+    expect(html).toContain('<main><div class="catalogo"><div class="catalogo-cuerpo">');
   });
 });
 
@@ -263,8 +278,28 @@ describe('el encabezado de la portada', () => {
     expect(portada).toContain('href="/c/all-in-one"');
   });
 
-  it('con "Todos" marcado como activo', () => {
-    expect(portada).toContain('<a class="chip active" href="/">Todos</a>');
+  it('con "Todos" marcado como activo y con la cuenta de productos', () => {
+    expect(portada).toContain('<a class="cat active" href="/"><span class="cat-nombre">Todos</span><span class="cat-n">');
+  });
+
+  it('"Todos" cuenta todos los productos del catálogo', () => {
+    expect(portada).toContain('<span class="cat-nombre">Todos</span><span class="cat-n">4</span>');
+  });
+
+  it('cada categoría dice cuántos productos tiene', () => {
+    expect(portada).toContain('<span class="cat-nombre">Laptops</span><span class="cat-n">2</span>');
+    expect(portada).toContain('<span class="cat-nombre">Mouse</span><span class="cat-n">1</span>');
+  });
+
+  // Laptops tiene dos y las otras una: va primero aunque en el catálogo no esté primera.
+  it('la que más productos tiene va delante', () => {
+    const orden = [...portada.matchAll(/<span class="cat-nombre">([^<]+)</g)].map((m) => m[1]);
+    expect(orden).toEqual(['Todos', 'Laptops', 'ALL IN ONE', 'Mouse']);
+  });
+
+  // El <nav> ya se anuncia como "Categorías": sin aria-hidden se oiria dos veces seguidas.
+  it('el título de la columna no se le repite a quien usa lector de pantalla', () => {
+    expect(portada).toContain('<nav class="cats" aria-label="Categorías"><span class="cats-titulo" aria-hidden="true">Categorías</span>');
   });
 
   it('publica los datos del negocio para la búsqueda local', () => {
@@ -325,9 +360,9 @@ describe('la página de una categoría', () => {
     expect(laptops).not.toContain('"@type":"Store"');
   });
 
-  it('su chip sale marcado y el de Todos no', () => {
-    expect(laptops).toContain('<a class="chip active" href="/c/laptops">Laptops</a>');
-    expect(laptops).toContain('<a class="chip" href="/">Todos</a>');
+  it('su enlace sale marcado y el de Todos no', () => {
+    expect(laptops).toContain('<a class="cat active" href="/c/laptops"><span class="cat-nombre">Laptops</span>');
+    expect(laptops).toContain('<a class="cat" href="/"><span class="cat-nombre">Todos</span>');
   });
 
   it('la lista estructurada también va filtrada', () => {

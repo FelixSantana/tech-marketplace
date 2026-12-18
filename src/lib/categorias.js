@@ -46,6 +46,22 @@ export function categoriasDeProductos(products) {
   return Array.from(cuenta.values());
 }
 
+// Las mismas, ordenadas para la columna de la tienda: primero la que más productos tiene.
+//
+// El orden de aparición en el catálogo no significa nada para quien visita la tienda. Por
+// cantidad sí: arriba queda lo que de verdad hay, y las categorías de un solo producto caen al
+// final, que es donde estorban menos.
+//
+// El desempate alfabético NO es un adorno. Sin él, cuatro categorías de un producto quedarían
+// en el orden en que estén guardadas, y ese orden cambia cada vez que se edita el catálogo: los
+// enlaces bailarían de sitio entre una visita y la siguiente. Además, el servidor y React tienen
+// que ordenar idéntico o la página se reacomoda sola al montar.
+export function categoriasOrdenadas(products) {
+  return categoriasDeProductos(products)
+    .slice()
+    .sort((a, b) => b.cuantos - a.cuantos || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
 // Devuelve el nombre tal cual lo escribió el dueño, que es con el que hay que comparar
 // `producto.category`, o null si esa categoría no existe en este catálogo.
 export function buscarCategoria(products, slug) {
