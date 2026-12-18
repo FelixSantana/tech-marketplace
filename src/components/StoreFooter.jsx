@@ -6,7 +6,7 @@ import { nombreDeTienda } from '../lib/tienda';
 // garantia. El cliente que duda baja hasta aqui antes de escribir por WhatsApp.
 //
 // Cada dato vacio se calla: mejor un pie corto y cierto que uno lleno e inventado.
-export default function StoreFooter({ settings }) {
+export default function StoreFooter({ settings, onCotizar }) {
   const negocio = datosDeNegocio(settings);
   const nombre = nombreDeTienda(settings);
   const hayUbicacion = negocio.direccion || negocio.horario || negocio.cobertura;
@@ -39,6 +39,35 @@ export default function StoreFooter({ settings }) {
           <strong>Garantía y devoluciones</strong>
           <p className="pie-linea">La garantía de cada equipo aparece en su ficha, junto al precio.</p>
           <p className="pie-linea">Para reclamar, escríbenos por WhatsApp con tu número de pedido.</p>
+        </div>
+
+        {/* La puerta de entrada de lo que no está publicado: varias unidades, equipos que hay
+            que encargar, un montaje entero de oficina. El pie es donde baja el que no encontró
+            lo que buscaba, así que es justo donde tiene que estar.
+
+            Es un <a> con href de verdad, no un botón: se puede abrir en otra pestaña, copiar el
+            enlace y compartirlo. El onClick solo evita la recarga cuando se pulsa normal, y
+            deja pasar el clic con Ctrl, con Cmd o con el botón del medio, que son los que
+            significan "ábremelo aparte". Mismo trato que los chips de categoría.
+
+            Va a todo el ancho y no como una columna mas porque el numero de columnas cambia de
+            una tienda a otra —las que no ponen direccion ni formas de pago tienen dos—, y una
+            quinta columna caia sola a una segunda fila con tres huecos al lado. */}
+        <div className="pie-col pie-llamada">
+          <div>
+            <strong>¿No encuentras lo que buscas?</strong>
+            <p className="pie-linea">Pídenos una cotización: equipos por encargo, varias unidades o lo que necesite tu empresa.</p>
+          </div>
+          <a
+            className="pie-cotizar"
+            href="/cotizar"
+            onClick={(e) => {
+              if (!onCotizar) return;
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              onCotizar();
+            }}
+          >Pedir una cotización</a>
         </div>
       </div>
       <div className="pie-legal">

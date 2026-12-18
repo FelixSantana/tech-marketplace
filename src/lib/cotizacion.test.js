@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import {
   limpiarLinea, lineasValidas, totalDeLinea, totalDeCotizacion, limpiarCotizacion,
   cuentasDeCotizacion, numeroDeCotizacion, letraDeOrden,
-  vencimientoDe, estaVencida, estadoVisible, ESTADOS,
+  vencimientoDe, estaVencida, estadoVisible, ESTADOS, nombreDeEstado,
   ajustesDeCotizacion, limpiarAjustesDeCotizacion, cotizacionNueva, datosDePapel,
   MAX_LINEAS, MAX_NOTA, MAX_GARANTIA, MAX_SERIE, VALIDEZ_POR_DEFECTO,
 } from './cotizacion';
@@ -420,5 +420,29 @@ describe('la letra del número, en el servidor', () => {
         expect(servidor.cuentasDe(lineas, tasa, incluido)).toEqual({ subtotal: aqui.subtotal, itbis: aqui.itbis, total: aqui.total });
       }
     }
+  });
+});
+
+describe('nombre de cada estado', () => {
+  it('"solicitada" es la que llega por el formulario publico', () => {
+    expect(nombreDeEstado('solicitada')).toBe('Solicitada');
+    expect(ESTADOS[0].valor).toBe('solicitada');
+  });
+
+  it('nombra los cinco estados', () => {
+    for (const e of ESTADOS) expect(nombreDeEstado(e.valor)).toBe(e.nombre);
+  });
+
+  // Antes el defecto era "el primero de la lista". Al meter "solicitada" delante, eso habria
+  // convertido en solicitud toda cotizacion vieja guardada sin estado. El defecto es
+  // "borrador" por nombre, no por posicion, y esta prueba lo sujeta.
+  it('una cotizacion sin estado es un borrador, no una solicitud', () => {
+    for (const v of [undefined, null, '', 'lo-que-sea']) expect(nombreDeEstado(v)).toBe('Borrador');
+    expect(estadoVisible({ estado: '' }, '2026-12-18').valor).toBe('borrador');
+  });
+
+  it('una solicitud no vence: todavia no se le ha mandado precio a nadie', () => {
+    const vieja = { estado: 'solicitada', fecha: '2020-01-01', validezDias: 1 };
+    expect(estadoVisible(vieja, '2026-12-18')).toEqual({ valor: 'solicitada', nombre: 'Solicitada' });
   });
 });

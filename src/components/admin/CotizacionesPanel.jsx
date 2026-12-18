@@ -47,6 +47,9 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
     return `${numeroDeCotizacion(c)} ${c.cliente || ''} ${(c.lineas || []).map((l) => l.descripcion).join(' ')}`.toLowerCase().includes(q);
   });
   const aceptadas = lista.filter((c) => c.estado === 'aceptada');
+  // Las que entraron por el formulario publico y nadie ha mirado todavia. Es lo primero que hay
+  // que atender —un cliente esta esperando precio—, asi que tiene su propia cuenta.
+  const solicitadas = lista.filter((c) => c.estado === 'solicitada').length;
   const esperando = lista.filter((c) => estadoVisible(c, hoy).valor === 'enviada').length;
 
   const nueva = () => { setEditando('nueva'); setForm(cotizacionNueva(settings)); };
@@ -239,6 +242,8 @@ export default function CotizacionesPanel({ adminToken, products: catalogo, sett
 
       <div className="orders-stats">
         <div className="stat-card"><span>Cotizaciones</span><strong>{lista.length}</strong></div>
+        {/* Solo cuando hay alguna: una tarjeta en cero todos los dias deja de leerse. */}
+        {solicitadas > 0 && <div className="stat-card stat-solicitadas"><span>Por responder</span><strong>{solicitadas}</strong></div>}
         <div className="stat-card"><span>Esperando respuesta</span><strong>{esperando}</strong></div>
         <div className="stat-card"><span>Aceptadas</span><strong>{aceptadas.length}</strong></div>
         <div className="stat-card"><span>Monto aceptado</span><strong>{money(aceptadas.reduce((s, c) => s + Number(c.total || 0), 0), monedaTienda)}</strong></div>

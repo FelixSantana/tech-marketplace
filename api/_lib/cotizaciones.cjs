@@ -21,7 +21,11 @@ const VALIDEZ_POR_DEFECTO = 30;
 const MAX_VALIDEZ = 365;
 const MAX_ITBIS = 100;
 const MONEDAS = ['RD$', 'US$', 'EUR'];
-const ESTADOS = ['borrador', 'enviada', 'aceptada', 'rechazada'];
+// "solicitada" es lo que escribe un cliente desde la tienda, antes de que el dueño le ponga
+// precio. Va primera porque es donde empieza el ciclo, y separada de "borrador" a proposito:
+// un borrador lo empezo el dueño y puede esperar; una solicitud tiene a alguien esperando
+// respuesta al otro lado.
+const ESTADOS = ['solicitada', 'borrador', 'enviada', 'aceptada', 'rechazada'];
 
 const texto = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const dinero = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
@@ -212,7 +216,7 @@ function lineasParaOrden(cotizacion) {
 
 module.exports = {
   lineasParaOrden, numeroDeCotizacion,
-  COTIZACIONES_KEY, MAX_GUARDADAS, MAX_LINEAS, MAX_NOTA, MAX_DETALLE, MAX_GARANTIA, MAX_SERIE, VALIDEZ_POR_DEFECTO, MAX_ITBIS, MONEDAS, ESTADOS,
+  COTIZACIONES_KEY, MAX_GUARDADAS, MAX_LINEAS, MAX_DESCRIPCION, MAX_NOTA, MAX_DETALLE, MAX_GARANTIA, MAX_SERIE, VALIDEZ_POR_DEFECTO, MAX_ITBIS, MONEDAS, ESTADOS,
   limpiarLinea, lineasValidas, cuentasDe, totalDe, camposDelCuerpo,
   siguienteNumero, letraDeOrden, sufijoDelDia, crearCotizacion, actualizarCotizacion,
 };

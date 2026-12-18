@@ -106,4 +106,32 @@ function avisoDePedido(order, settings = {}) {
   };
 }
 
-module.exports = { SUBS_KEY, MAX_DISPOSITIVOS, configuracion, esSuscripcionValida, normalizarSuscripcion, conSuscripcion, sinSuscripcion, estaMuerta, avisoDePedido };
+// El aviso de una solicitud de cotizacion.
+//
+// Tiene su propio texto y no reusa el del pedido porque no son lo mismo y confundirlos cuesta
+// dinero: un pedido ya esta vendido y puede esperar a mañana; una solicitud es alguien
+// comparando precios ahora mismo, probablemente con otras dos tiendas abiertas. El aviso dice
+// de entrada cual de los dos es.
+//
+// No lleva importe porque todavia no hay precio: eso es justo lo que falta por poner.
+//
+// A donde lleva: al panel a secas. El salto directo al documento solo esta montado para los
+// pedidos (?orden=<id>, ver avisoRuta.js) y extenderlo a las cotizaciones es trabajo aparte.
+function avisoDeSolicitud(solicitud, settings = {}) {
+  const s = solicitud || {};
+  const quien = String(s.nombre || '').trim() || 'Alguien';
+  const donde = String(s.empresa || '').trim();
+  const que = String(s.necesita || '').trim().replace(/\s+/g, ' ');
+  // Lo que cabe en la linea de un aviso antes de que el sistema lo corte por su cuenta.
+  const resumen = que.length > 90 ? `${que.slice(0, 89).trimEnd()}…` : que;
+  const tienda = String(settings.storeName || '').trim();
+  return {
+    title: donde ? `Cotización pedida · ${donde}` : 'Cotización pedida',
+    body: resumen ? `${quien} — ${resumen}` : `${quien} pide una cotización${tienda ? ` en ${tienda}` : ''}`,
+    url: '/admin',
+    // Cada solicitud con su etiqueta, para que dos seguidas no se tapen la una a la otra.
+    tag: `solicitud-${String(s.id || Date.now())}`,
+  };
+}
+
+module.exports = { SUBS_KEY, MAX_DISPOSITIVOS, configuracion, esSuscripcionValida, normalizarSuscripcion, conSuscripcion, sinSuscripcion, estaMuerta, avisoDePedido, avisoDeSolicitud };
