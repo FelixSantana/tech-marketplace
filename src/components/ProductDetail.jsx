@@ -3,6 +3,7 @@ import { getStockQty, getProductImages, hasVariants, getVariants, getVariant, ge
 import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo, MAX_POR_ENCARGO } from '../lib/vitrina';
 import { rutaProducto } from '../lib/rutas';
 import { rutaCategoria } from '../lib/categorias';
+import { relacionados } from '../lib/relacionados';
 import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
 
 const variantStock = (v) => Math.max(0, Math.floor(Number(v?.stockQty) || 0));
@@ -18,7 +19,7 @@ async function compartir(product, avisar) {
   } catch { avisar(`Copia este enlace: ${url}`); }
 }
 
-export default function ProductDetail({ product, settings, onClose, onAddCart, onOrderWhatsApp, showToast }) {
+export default function ProductDetail({ product, settings, productos, onAbrir, onClose, onAddCart, onOrderWhatsApp, showToast }) {
   useCerrarConEscape(onClose);
   const [imgIndex, setImgIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -41,6 +42,9 @@ export default function ProductDetail({ product, settings, onClose, onAddCart, o
   const estado = estadoDeProducto(product);
   const oferta = ofertaDeProducto(product, unitPrice);
   const pocas = textoDePocas(product);
+  // Los otros de su categoria. La misma lista que pinta el servidor en el HTML de /p/<slug>:
+  // si las dos difirieran, el visitante y el rastreador verian cosas distintas.
+  const otros = relacionados(product, productos);
 
   // La cantidad valida se calcula al renderizar: antes un efecto la corregia despues de
   // pintar, lo que provocaba un render extra y podia mostrar un numero imposible por un instante.
@@ -135,6 +139,33 @@ export default function ProductDetail({ product, settings, onClose, onAddCart, o
             {isOut ? 'Agotado' : faltaElegir ? 'Elige una opción' : !settings.whatsapp ? 'Configura tu WhatsApp' : sinPrecio ? 'Preguntar precio por WhatsApp' : 'Registrar y pedir por WhatsApp'}
           </button>
           {puedePedir && settings.whatsapp && <div className="detail-total">Total: {settings.currency} {(unitPrice * cantidad).toLocaleString('es-DO')}</div>}
+          {/* Enlaces de verdad: con el boton derecho se abren en otra pestaña y el rastreador
+              los sigue. Con la pulsacion normal se cambia de ficha sin recargar. */}
+          {otros.length > 0 && (
+            <div className="relacionados">
+              <h2 className="relacionados-titulo">Más en {product.category}</h2>
+              <div className="relacionados-lista">
+                {otros.map((p) => {
+                  const precio = Number(getMinPrice(p)) || 0;
+                  return (
+                    <a
+                      key={p.id}
+                      className="relacionado"
+                      href={rutaProducto(p)}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || !onAbrir) return;
+                        e.preventDefault();
+                        onAbrir(p.id);
+                      }}
+                    >
+                      <span className="relacionado-nombre">{p.name}</span>
+                      <span className="relacionado-precio mono">{precioAConsultar(precio) ? TEXTO_SIN_PRECIO : `${settings.currency} ${precio.toLocaleString('es-DO')}`}</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
