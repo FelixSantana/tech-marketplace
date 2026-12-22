@@ -146,6 +146,10 @@ export const MAX_DESTACADOS = 4;
 
 export const esDestacado = (producto) => Boolean(producto && producto.destacado);
 
+// Un servicio no es un producto. Copia de api/_lib/vitrina.cjs, donde esta el porque: cambia
+// el tipo que se declara en los datos estructurados, no lo que ve el visitante.
+export const esServicio = (producto) => Boolean(producto && producto.esServicio);
+
 export function contarDestacados(productos) {
   return (Array.isArray(productos) ? productos : []).filter(esDestacado).length;
 }

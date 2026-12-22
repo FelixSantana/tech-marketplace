@@ -76,4 +76,18 @@ const plazoDeEncargo = (producto) => (esPorEncargo(producto)
   : '');
 const precioAConsultar = (valor) => { const n = Number(valor); return !Number.isFinite(n) || n <= 0; };
 
-module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO, TEXTO_SIN_PRECIO, precioAConsultar, PLAZO_POR_DEFECTO, MAX_PLAZO, esPorEncargo, plazoDeEncargo };
+// Un servicio no es un producto, y a Google hay que decirselo con otra palabra.
+//
+// Esta tienda publica tres servicios —mantenimiento de CPU, mantenimiento de laptop y
+// desarrollo de software— en el mismo sitio que los monitores, porque para el dueño y para el
+// cliente son lo mismo: algo que se pide por WhatsApp. Para el vocabulario de Google no lo son.
+// Un `Product` admite codigo de barras, condicion y existencias, y los tres campos se le
+// reclaman a quien no los declara; un mantenimiento de laptop no tiene codigo de barras ni
+// esta "nuevo" ni hay tres en el almacen. Declarandolos `Service` esos avisos no se pueden ni
+// plantear, y lo que queda —nombre, descripcion, quien lo presta y cuanto cuesta— es verdad.
+//
+// Es una casilla y no una categoria adivinada: "Servicios" es un nombre que escribio ESTE
+// dueño, y la siguiente tienda que use este codigo la llamara de otra forma o no la tendra.
+const esServicio = (producto) => Boolean(producto && producto.esServicio);
+
+module.exports = { CONDICION, CORTO, estadoDe, condicionDe, ofertaDe, esDestacado, destacadosPrimero, UMBRAL_POCAS, MINIMO_DESCUENTO, TEXTO_SIN_PRECIO, precioAConsultar, PLAZO_POR_DEFECTO, MAX_PLAZO, esPorEncargo, plazoDeEncargo, esServicio };
