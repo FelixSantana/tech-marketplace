@@ -21,6 +21,7 @@ const html = `<!doctype html>
 
 const laptop = { id: 'p_1_era4q', name: 'Dell Latitude 3190', description: 'Procesador Pentium, 8GB RAM', warranty: '3 meses', category: 'Laptops', price: 7500, stockQty: 5, images: [`${BASE}/blob/foto.jpg`], primaryImage: 0 };
 const conFotoIncrustada = { ...laptop, images: ['data:image/jpeg;base64,AAAA'] };
+const servicio = { id: 'p_5_svc01', name: 'Mantenimiento de laptop', description: 'Limpieza interna y cambio de pasta térmica', category: 'Servicios', price: 1500, stockQty: 1, images: [], esServicio: true, estado: { nivel: 'nuevo' }, gtin: '4006381333931' };
 const agotado = { ...laptop, stockQty: 0 };
 const conVariantes = { id: 'p_2_abc12', name: 'Laptop Ryzen', price: 18000, images: [], variantAxis: 'Capacidad', variants: [{ id: 'v1', label: '256GB', price: 18000, stockQty: 0 }, { id: 'v2', label: '512GB', price: 22000, stockQty: 2 }] };
 
@@ -117,6 +118,7 @@ describe('escapar', () => {
 
 describe('inyectarMetaProducto', () => {
   const salida = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/dell-latitude-3190-era4q' });
+  const servicioHtml = inyectarMetaProducto(html, { producto: servicio, settings, base: BASE, ruta: '/p/mantenimiento-de-laptop-svc01' });
 
   it('pone el titulo del producto y quita el de la portada', () => {
     // Con la categoria detras: "Dell Latitude 3190" no contiene ninguna de las palabras que la
@@ -186,6 +188,56 @@ describe('inyectarMetaProducto', () => {
     const datos = schemaDe(salida);
     expect(datos.itemCondition).toBeUndefined();
     expect(datos.offers.itemCondition).toBeUndefined();
+  });
+
+  // Un mantenimiento de laptop no tiene codigo de barras, ni esta "nuevo", ni hay tres en el
+  // almacen: declararlo Product obliga a callar tres campos que Google luego reclama.
+  it('un servicio se declara Service, no Product', () => {
+    const datos = schemaDe(servicioHtml);
+    expect(datos['@type']).toBe('Service');
+    expect(datos.serviceType).toBe('Servicios');
+    expect(datos.category).toBeUndefined();
+  });
+
+  it('un servicio dice quien lo presta, que es lo que un Product no lleva', () => {
+    expect(schemaDe(servicioHtml).provider).toEqual({ '@type': 'Store', name: 'Synaptic Tech', url: `${BASE}/` });
+  });
+
+  it('un servicio no declara existencias ni condicion: no significan nada', () => {
+    const datos = schemaDe(servicioHtml);
+    expect(datos.offers.availability).toBeUndefined();
+    expect(datos.offers.itemCondition).toBeUndefined();
+    expect(datos.itemCondition).toBeUndefined();
+  });
+
+  it('un servicio no declara codigo de barras ni SKU, que en Service no existen', () => {
+    const datos = schemaDe(servicioHtml);
+    expect(datos.sku).toBeUndefined();
+    expect(datos.gtin).toBeUndefined();
+    expect(datos.mpn).toBeUndefined();
+  });
+
+  it('pero si lleva su precio: un servicio tambien cuesta algo', () => {
+    expect(schemaDe(servicioHtml).offers).toMatchObject({ '@type': 'Offer', price: 1500, priceCurrency: 'DOP' });
+  });
+
+  it('y lo que ve la persona no cambia: mismo nombre, misma descripcion', () => {
+    expect(servicioHtml).toContain('Mantenimiento de laptop');
+    expect(schemaDe(servicioHtml).name).toBe('Mantenimiento de laptop');
+  });
+
+  // og:type "product" es para cosas que se compran y se envian.
+  it('para Facebook un servicio no es un producto', () => {
+    expect(meta(servicioHtml, 'og:type')).toBe('website');
+    expect(meta(servicioHtml, 'product:availability')).toBeNull();
+    expect(meta(salida, 'og:type')).toBe('product');
+  });
+
+  it('un producto normal sigue siendo Product con todo lo suyo', () => {
+    const datos = schemaDe(salida);
+    expect(datos['@type']).toBe('Product');
+    expect(datos.offers.availability).toBe('https://schema.org/InStock');
+    expect(datos.sku).toBe('p_1_era4q');
   });
 
   // La moneda salia escrita a mano como 'DOP': correcto aqui y equivocado en cualquier copia

@@ -121,6 +121,26 @@ describe('los datos estructurados', () => {
     expect(conIso.itemListElement[0].item.offers.priceCurrency).toBe('USD');
   });
 
+  // La portada y la ficha tienen que decir el mismo tipo del mismo producto: si una dijera
+  // Product y la otra Service, Google se queda con la contradicción.
+  it('un servicio se declara Service también en la lista de la portada', () => {
+    const conServicio = listaEstructurada({
+      ...CATALOGO,
+      products: [{ id: 'p_7_svc001', name: 'Mantenimiento de laptop', category: 'Servicios', price: 1500, esServicio: true, estado: { nivel: 'nuevo' } }],
+    }, BASE);
+    const item = conServicio.itemListElement[0].item;
+    expect(item['@type']).toBe('Service');
+    expect(item.itemCondition).toBeUndefined();
+    expect(item.offers.availability).toBeUndefined();
+    // Lo que sí lleva: cuánto cuesta.
+    expect(item.offers).toMatchObject({ price: 1500, priceCurrency: 'DOP' });
+  });
+
+  it('un producto normal sigue declarando existencias en la lista', () => {
+    expect(lista.itemListElement[0].item['@type']).toBe('Product');
+    expect(lista.itemListElement[0].item.offers.availability).toBe('https://schema.org/InStock');
+  });
+
   // Antes que una moneda adivinada, ninguna oferta: "$" vale pesos o dólares según el país.
   it('no publica oferta cuando la moneda no se puede saber', () => {
     const ambigua = listaEstructurada({ ...CATALOGO, settings: { ...CATALOGO.settings, currency: '$' } }, BASE);

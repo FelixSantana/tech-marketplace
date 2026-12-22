@@ -17,7 +17,7 @@ const { nombreDeTienda } = require('./tienda.cjs');
 const { tituloDeProducto } = require('./titulos.cjs');
 const { rutaCategoria } = require('./categorias.cjs');
 const { monedaIso } = require('./moneda.cjs');
-const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
+const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo, esServicio } = require('./vitrina.cjs');
 const { identificadoresSchema } = require('./identificadores.cjs');
 const { relacionados } = require('./relacionados.cjs');
 const { slugProducto } = require('./rutas.cjs');
@@ -139,28 +139,23 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
   const disponible = stockTotal(producto) > 0;
   const moneda = monedaIso((settings || {}).currency);
 
-  const jsonLd = {
-    '@context': 'https://schema.org/', '@type': 'Product',
-    name: producto.name,
-    ...(producto.description ? { description: sinEtiquetas(producto.description) } : {}),
-    ...(/^https?:\/\//.test(imagen) ? { image: [imagen] } : {}),
-    ...(producto.category ? { category: producto.category } : {}),
-    // Marca, modelo, codigo de barras y SKU. Solo salen los que el dueño lleno de verdad: ver
-    // identificadores.cjs, donde esta explicado por que un GTIN inventado es peor que ninguno.
-    ...identificadoresSchema(producto),
-    // El estado del equipo, en el vocabulario que Google entiende. En una tienda de usados es
-    // de lo mas util que se le puede decir, y solo se afirma cuando el dueño lo declaro: dar
-    // "nuevo" por defecto aqui seria mentir donde mas caro sale.
-    ...(condicionDe(producto) ? { itemCondition: condicionDe(producto) } : {}),
-    // Sin precio puesto no se declara oferta: un Product con price 0 lo marca Google como
-    // error y, en el peor caso, lo anuncia como gratis en los resultados de compras.
-    // Sin precio o sin moneda no se declara oferta. La moneda salia escrita a mano como 'DOP':
-    // correcto en esta tienda y en ninguna otra, porque una copia vendida a quien cobre en
-    // dolares habria publicado pesos dominicanos en cada producto.
-    ...(precioAConsultar(precioDesde(producto)) || !moneda ? {} : { offers: {
-      '@type': 'Offer', url,
-      priceCurrency: moneda,
-      price: precioDesde(producto),
+  const servicio = esServicio(producto);
+
+  // La oferta es lo unico que un producto y un servicio declaran igual: cuanto cuesta y donde
+  // se pide. Lo demas cambia, y por eso se arma aparte.
+  //
+  // Sin precio puesto no se declara oferta: un Product con price 0 lo marca Google como error
+  // y, en el peor caso, lo anuncia como gratis en los resultados de compras.
+  // Sin moneda tampoco. Salia escrita a mano como 'DOP': correcto en esta tienda y en ninguna
+  // otra, porque una copia vendida a quien cobre en dolares habria publicado pesos dominicanos.
+  const oferta = precioAConsultar(precioDesde(producto)) || !moneda ? null : {
+    '@type': 'Offer', url,
+    priceCurrency: moneda,
+    price: precioDesde(producto),
+    // Un servicio no tiene ni condicion ni existencias. "Nuevo" no quiere decir nada de un
+    // mantenimiento de laptop, "InStock" tampoco, y "OutOfStock" al bajar el inventario a cero
+    // diria que ya no se hacen reparaciones.
+    ...(servicio ? {} : {
       // La condicion va TAMBIEN dentro de la oferta. Schema.org la admite en los dos sitios,
       // pero la documentacion de fichas de comerciantes —la que decide si el producto entra en
       // los resultados de compras— la lee de aqui. Repetirla no cuesta nada; faltar, si.
@@ -168,14 +163,48 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
       availability: esPorEncargo(producto)
         ? 'https://schema.org/BackOrder'
         : (disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'),
-    } }),
+    }),
   };
+
+  const comun = {
+    '@context': 'https://schema.org/',
+    name: producto.name,
+    ...(producto.description ? { description: sinEtiquetas(producto.description) } : {}),
+    ...(/^https?:\/\//.test(imagen) ? { image: [imagen] } : {}),
+  };
+
+  // Un servicio no lleva codigo de barras, ni condicion, ni existencias: esos tres campos no
+  // existen en `Service` y declararlos seria decir algo que no es. Lo que si lleva, y un
+  // `Product` no, es QUIEN lo presta.
+  const jsonLd = servicio
+    ? {
+      ...comun,
+      '@type': 'Service',
+      ...(producto.category ? { serviceType: producto.category } : {}),
+      provider: { '@type': 'Store', name: nombreDeTienda(settings), url: `${base}/` },
+      ...(oferta ? { offers: oferta } : {}),
+    }
+    : {
+      ...comun,
+      '@type': 'Product',
+      ...(producto.category ? { category: producto.category } : {}),
+      // Marca, modelo, codigo de barras y SKU. Solo salen los que el dueño lleno de verdad: ver
+      // identificadores.cjs, donde esta explicado por que un GTIN inventado es peor que ninguno.
+      ...identificadoresSchema(producto),
+      // El estado del equipo, en el vocabulario que Google entiende. En una tienda de usados es
+      // de lo mas util que se le puede decir, y solo se afirma cuando el dueño lo declaro: dar
+      // "nuevo" por defecto aqui seria mentir donde mas caro sale.
+      ...(condicionDe(producto) ? { itemCondition: condicionDe(producto) } : {}),
+      ...(oferta ? { offers: oferta } : {}),
+    };
 
   const etiquetas = [
     `<title>${escapar(titulo)}</title>`,
     `<meta name="description" content="${escapar(descripcion)}" />`,
     `<link rel="canonical" href="${escapar(url)}" />`,
-    `<meta property="og:type" content="product" />`,
+    // og:type "product" es para cosas que se compran y se envian. Un mantenimiento de laptop
+    // no lo es, y Facebook le pediria disponibilidad y estado igual que Google.
+    `<meta property="og:type" content="${servicio ? 'website' : 'product'}" />`,
     `<meta property="og:site_name" content="${escapar(nombreDeTienda(settings))}" />`,
     `<meta property="og:locale" content="es_DO" />`,
     `<meta property="og:url" content="${escapar(url)}" />`,
@@ -188,7 +217,7 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
       `<meta property="product:price:amount" content="${precioDesde(producto)}" />`,
       `<meta property="product:price:currency" content="${escapar(moneda)}" />`,
     ]),
-    `<meta property="product:availability" content="${esPorEncargo(producto) ? 'available for order' : (disponible ? 'in stock' : 'out of stock')}" />`,
+    ...(servicio ? [] : [`<meta property="product:availability" content="${esPorEncargo(producto) ? 'available for order' : (disponible ? 'in stock' : 'out of stock')}" />`]),
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapar(titulo)}" />`,
     `<meta name="twitter:description" content="${escapar(descripcion)}" />`,

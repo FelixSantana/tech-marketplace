@@ -28,6 +28,7 @@ export default function ProductForm({ editingProduct, productos, categories, set
   const [marca, setMarca] = useState(editingProduct?.marca || '');
   const [modelo, setModelo] = useState(editingProduct?.modelo || '');
   const [gtin, setGtin] = useState(editingProduct?.gtin || '');
+  const [esServicio, setEsServicio] = useState(Boolean(editingProduct?.esServicio));
   const [estadoNivel, setEstadoNivel] = useState(editingProduct?.estado?.nivel || '');
   const [estadoNota, setEstadoNota] = useState(editingProduct?.estado?.nota || '');
   const [precioAntes, setPrecioAntes] = useState(editingProduct?.precioAntes ?? '');
@@ -115,7 +116,7 @@ export default function ProductForm({ editingProduct, productos, categories, set
     }
     // Con opciones, precio y stock del producto quedan como espejo del minimo y de la suma:
     // asi una version vieja del codigo sigue mostrando algo coherente.
-    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), ...limpiarIdentificadores({ marca, modelo, gtin }), description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, porEncargo: porEncargo === true, plazoEncargo: porEncargo ? plazoEncargo.trim().slice(0, MAX_PLAZO) : '', ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
+    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), ...limpiarIdentificadores({ marca, modelo, gtin: esServicio ? '' : gtin }), esServicio: esServicio === true, description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, porEncargo: porEncargo === true, plazoEncargo: porEncargo ? plazoEncargo.trim().slice(0, MAX_PLAZO) : '', ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
     setSaving(true);
     try { await onSave(data, original); } finally { setSaving(false); }
   };
@@ -167,13 +168,23 @@ export default function ProductForm({ editingProduct, productos, categories, set
         <div className="field"><label htmlFor={`${uid}-marca`}>Marca</label><input id={`${uid}-marca`} type="text" maxLength={MAX_MARCA} value={marca} onChange={(e) => setMarca(e.target.value)} placeholder="Ej. Dell, HP, Fantech" /><div className="hint">La del fabricante, no la de la tienda.</div></div>
         <div className="field"><label htmlFor={`${uid}-modelo`}>Modelo</label><input id={`${uid}-modelo`} type="text" maxLength={MAX_MODELO} value={modelo} onChange={(e) => setModelo(e.target.value)} placeholder="Ej. LM22-A200Y" /><div className="hint">El código del fabricante, si lo trae.</div></div>
       </div>
+      {/* Un servicio no tiene código de barras, ni está "nuevo", ni hay tres en el almacén.
+          Marcándolo aquí, Google deja de pedirle esos tres datos y se le declara como lo que
+          es. En la tienda no cambia nada: se sigue pidiendo igual. */}
       <div className="field">
+        <label className="campo-casilla" htmlFor={`${uid}-servicio`}>
+          <input id={`${uid}-servicio`} type="checkbox" checked={esServicio} onChange={(e) => setEsServicio(e.target.checked)} />
+          <span>Esto es un servicio, no un producto físico</span>
+        </label>
+        <div className="hint">Para mantenimientos, instalaciones, reparaciones o desarrollo. No cambia nada de lo que ve el cliente.</div>
+      </div>
+      {!esServicio && <div className="field">
         <label htmlFor={`${uid}-gtin`}>Código de barras</label>
         <input id={`${uid}-gtin`} type="text" inputMode="numeric" maxLength={14} value={gtin} onChange={(e) => setGtin(e.target.value)} placeholder="Ej. 4006381333931" aria-describedby={`${uid}-gtin-aviso`} />
         <div className={`hint${avisoDeGtin(gtin) ? ' hint-aviso' : ''}`} id={`${uid}-gtin-aviso`} role={avisoDeGtin(gtin) ? 'alert' : undefined}>
           {avisoDeGtin(gtin) || 'El número que está debajo de las rayas, en la caja. Opcional.'}
         </div>
-      </div>
+      </div>}
       <div className="field"><label htmlFor={`${uid}-description`}>Descripción detallada</label><textarea id={`${uid}-description`} style={{ minHeight: 90 }} placeholder="Detalles, color, capacidad, especificaciones, etc." value={description} onChange={(e) => setDescription(e.target.value)} /><div className="hint">Se muestra al abrir el detalle del producto.</div></div>
       {/* Como se presenta en la tienda, separado de lo que describe al producto. Los tres
           campos pueden quedarse vacios y entonces no se dibuja nada: mejor callar que decir

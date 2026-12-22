@@ -25,7 +25,7 @@ const { categoriasOrdenadas, rutaCategoria, productosDeCategoria } = require('./
 const { tituloDePortada, tituloDeCategoria } = require('./titulos.cjs');
 const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
 const { monedaIso } = require('./moneda.cjs');
-const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
+const { condicionDe, ofertaDe, destacadosPrimero, estadoDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo, esServicio } = require('./vitrina.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -183,11 +183,13 @@ function listaEstructurada(catalog, base, categoria) {
       '@type': 'ListItem',
       position: i + 1,
       item: {
-        '@type': 'Product',
+        // Un servicio se declara Service tambien aqui: si la lista de la portada dijera
+        // Product y su ficha dijera Service, Google se quedaria con la contradiccion.
+        '@type': esServicio(p) ? 'Service' : 'Product',
         name: sinEtiquetas(p.name),
         url: `${base}/p/${slugProducto(p)}`,
         ...(fotoDe(p) ? { image: fotoDe(p) } : {}),
-        ...(condicionDe(p) ? { itemCondition: condicionDe(p) } : {}),
+        ...(esServicio(p) || !condicionDe(p) ? {} : { itemCondition: condicionDe(p) }),
         // Sin precio puesto no se declara oferta ninguna. Un Product con price 0 lo marca
         // Google como error, y en el peor caso lo anuncia como gratis en los resultados de
         // compras. Mejor un producto sin oferta que una oferta mentirosa.
@@ -200,8 +202,9 @@ function listaEstructurada(catalog, base, categoria) {
           price: precioDesde(p),
           priceCurrency: moneda,
           // Por encargo no es "en stock": se consigue. BackOrder es justo eso en el
-          // vocabulario de Google, y decirlo evita prometer una entrega inmediata.
-          availability: esPorEncargo(p) ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock',
+          // vocabulario de Google, y decirlo evita prometer una entrega inmediata. Un servicio
+          // no tiene existencias de ninguna de las dos clases, asi que no declara ninguna.
+          ...(esServicio(p) ? {} : { availability: esPorEncargo(p) ? 'https://schema.org/BackOrder' : 'https://schema.org/InStock' }),
         } }),
       },
     })),

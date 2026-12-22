@@ -5,7 +5,7 @@ import {
   ofertaDeProducto, precioAConsultar, TEXTO_SIN_PRECIO,
   esPorEncargo, plazoDeEncargo, PLAZO_POR_DEFECTO,
   quedanPocas, textoDePocas, UMBRAL_POCAS,
-  esDestacado, contarDestacados, destacadosPrimero, MAX_DESTACADOS,
+  esDestacado, contarDestacados, destacadosPrimero, MAX_DESTACADOS, esServicio,
 } from './vitrina';
 
 const producto = (extra = {}) => ({ id: 'p_1', name: 'Laptop', price: 10000, stockQty: 5, ...extra });
@@ -312,6 +312,37 @@ describe('por encargo', () => {
     for (const p of [encargo(), encargo({ plazoEncargo: 'Mañana' }), producto()]) {
       expect(servidorVitrina.esPorEncargo(p)).toBe(esPorEncargo(p));
       expect(servidorVitrina.plazoDeEncargo(p)).toBe(plazoDeEncargo(p));
+    }
+  });
+});
+
+describe('servicios', () => {
+  // Un mantenimiento no tiene código de barras, ni está "nuevo", ni hay tres en el almacén.
+  // Lo que cambia es el tipo que se declara en los datos estructurados, nada de lo que ve el
+  // visitante: por eso aquí solo se vigila que la marca se lea igual en los dos lados.
+  it('solo es servicio lo que el dueño marcó como tal', () => {
+    expect(esServicio({ esServicio: true })).toBe(true);
+    expect(esServicio({ esServicio: false })).toBe(false);
+    expect(esServicio(producto())).toBe(false);
+  });
+
+  // La categoría "Servicios" es un nombre que escribió ESTE dueño. Adivinarlo por ahí haría
+  // que la siguiente tienda que use este código se comportara distinto sin saber por qué.
+  it('no se adivina por el nombre de la categoría', () => {
+    expect(esServicio({ category: 'Servicios' })).toBe(false);
+    expect(esServicio({ name: 'Mantenimiento de laptop' })).toBe(false);
+  });
+
+  it('aguanta lo que no es un producto', () => {
+    expect(esServicio(null)).toBe(false);
+    expect(esServicio(undefined)).toBe(false);
+    expect(esServicio({})).toBe(false);
+  });
+
+  it('el servidor dice exactamente lo mismo', () => {
+    const servidorVitrina = createRequire(import.meta.url)('../../api/_lib/vitrina.cjs');
+    for (const p of [{ esServicio: true }, { esServicio: false }, { category: 'Servicios' }, {}, null]) {
+      expect(servidorVitrina.esServicio(p)).toBe(esServicio(p));
     }
   });
 });
