@@ -581,3 +581,8 @@
 /* Hueco de un comprobante mientras se baja. Ocupa lo mismo que la miniatura para que la fila
    no dé un salto al llegar la imagen. */
 .pago-miniatura-vacia{display:grid;place-items:center;width:100%;height:100%;min-height:68px;border-radius:9px;background:var(--surface-2);border:1px dashed var(--border);color:var(--text-muted);font-size:11px;text-align:center;padding:4px}
+
+/* El aviso bajo el campo del código de barras, cuando el número que escribió el dueño no pasa
+   su propio dígito de control. No es un error que impida guardar —se guarda igual—, es un
+   aviso de que ese número no va a salir publicado. */
+.hint-aviso{color:var(--danger);font-weight:600}

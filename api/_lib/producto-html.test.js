@@ -24,10 +24,57 @@ const conFotoIncrustada = { ...laptop, images: ['data:image/jpeg;base64,AAAA'] }
 const agotado = { ...laptop, stockQty: 0 };
 const conVariantes = { id: 'p_2_abc12', name: 'Laptop Ryzen', price: 18000, images: [], variantAxis: 'Capacidad', variants: [{ id: 'v1', label: '256GB', price: 18000, stockQty: 0 }, { id: 'v2', label: '512GB', price: 22000, stockQty: 2 }] };
 
+// El primer <script> de datos estructurados es el del producto; el segundo, la miga de pan.
+const schemaDe = (salida) => JSON.parse(salida.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'));
+
 const meta = (salida, clave) => {
   const m = salida.match(new RegExp(`(?:property|name)="${clave}" content="([^"]*)"`));
   return m ? m[1] : null;
 };
+
+// Lo que Search Console dejaba en "Descubierta: actualmente sin indexar": 50 fichas a las que
+// no apuntaba nada dentro del propio sitio salvo la portada.
+describe('los otros productos de la categoria, en el HTML servido', () => {
+  const otraLaptop = { id: 'p_9_zzz11', name: 'HP ProBook 440', category: 'Laptops', price: 21000, images: [] };
+  const unMonitor = { id: 'p_8_yyy22', name: 'Monitor Dahua LM22', category: 'Monitores', price: 6500, images: [] };
+  const conLista = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/x', productos: [laptop, otraLaptop, unMonitor] });
+
+  it('enlaza a los otros de su categoria con enlaces de verdad', () => {
+    expect(conLista).toContain('href="/p/hp-probook-440-zzz11"');
+    expect(conLista).toContain('HP ProBook 440');
+  });
+
+  it('no enlaza a los de otra categoria ni a si mismo', () => {
+    expect(conLista).not.toContain('Monitor Dahua LM22');
+    expect(conLista).not.toContain('href="/p/dell-latitude-3190-era4q"');
+  });
+
+  it('lleva el precio al lado, que es lo que decide si merece la pena el clic', () => {
+    expect(conLista).toContain('RD$ 21,000');
+  });
+
+  it('el titulo del bloque nombra la categoria', () => {
+    expect(conLista).toContain('Más en Laptops');
+  });
+
+  it('sin otros en su categoria no pinta el bloque, en vez de uno vacio', () => {
+    const solo = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/x', productos: [laptop, unMonitor] });
+    expect(solo).not.toContain('relacionados-lista');
+  });
+
+  it('sin catalogo no se cae: la ficha se sirve igual', () => {
+    const sin = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/x' });
+    expect(sin).toContain('Dell Latitude 3190');
+    expect(sin).not.toContain('relacionados-lista');
+  });
+
+  it('escapa el nombre de un producto con comillas', () => {
+    const raro = { id: 'p_7_xxx33', name: 'Cable "premium" <b>', category: 'Laptops', price: 500, images: [] };
+    const salida = inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/x', productos: [laptop, raro] });
+    expect(salida).toContain('&quot;premium&quot;');
+    expect(salida).not.toContain('<b>');
+  });
+});
 
 describe('precioDesde y stockTotal', () => {
   it('toma el precio del producto sin variantes', () => expect(precioDesde(laptop)).toBe(7500));
@@ -105,6 +152,40 @@ describe('inyectarMetaProducto', () => {
     const datos = JSON.parse(m[1].replace(/\\u003c/g, '<'));
     expect(datos).toMatchObject({ '@type': 'Product', name: 'Dell Latitude 3190' });
     expect(datos.offers).toMatchObject({ price: 7500, priceCurrency: 'DOP', availability: 'https://schema.org/InStock' });
+  });
+
+  // Lo que Google reclamaba en "Fichas de comerciantes": un producto sin marca ni identificador
+  // no puede salir en los resultados de compras.
+  it('declara marca, modelo y codigo de barras cuando el dueño los puso', () => {
+    const conMarca = { ...laptop, marca: 'Dell', modelo: 'LAT-3190', gtin: '4006381333931' };
+    const datos = schemaDe(inyectarMetaProducto(html, { producto: conMarca, settings, base: BASE, ruta: '/p/x' }));
+    expect(datos.brand).toEqual({ '@type': 'Brand', name: 'Dell' });
+    expect(datos.mpn).toBe('LAT-3190');
+    expect(datos.gtin).toBe('4006381333931');
+  });
+
+  it('el SKU sale siempre, aunque no haya marca ni codigo', () => {
+    expect(schemaDe(salida).sku).toBe('p_1_era4q');
+    expect(schemaDe(salida).brand).toBeUndefined();
+  });
+
+  // Un codigo de barras equivocado apunta al producto de OTRO en el catalogo mundial de Google.
+  it('un codigo de barras con una cifra mal no se publica', () => {
+    const malo = { ...laptop, gtin: '4006381333932' };
+    expect(schemaDe(inyectarMetaProducto(html, { producto: malo, settings, base: BASE, ruta: '/p/x' })).gtin).toBeUndefined();
+  });
+
+  it('la condicion del equipo va tambien dentro de la oferta, que es de donde la lee Google', () => {
+    const usada = { ...laptop, estado: { nivel: 'muy-bueno', nota: 'Buen estado' } };
+    const datos = schemaDe(inyectarMetaProducto(html, { producto: usada, settings, base: BASE, ruta: '/p/x' }));
+    expect(datos.itemCondition).toBe('https://schema.org/UsedCondition');
+    expect(datos.offers.itemCondition).toBe('https://schema.org/UsedCondition');
+  });
+
+  it('sin condicion declarada no se inventa ninguna, ni fuera ni dentro de la oferta', () => {
+    const datos = schemaDe(salida);
+    expect(datos.itemCondition).toBeUndefined();
+    expect(datos.offers.itemCondition).toBeUndefined();
   });
 
   // La moneda salia escrita a mano como 'DOP': correcto aqui y equivocado en cualquier copia

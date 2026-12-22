@@ -18,6 +18,9 @@ const { tituloDeProducto } = require('./titulos.cjs');
 const { rutaCategoria } = require('./categorias.cjs');
 const { monedaIso } = require('./moneda.cjs');
 const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo } = require('./vitrina.cjs');
+const { identificadoresSchema } = require('./identificadores.cjs');
+const { relacionados } = require('./relacionados.cjs');
+const { slugProducto } = require('./rutas.cjs');
 
 const escapar = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -83,7 +86,22 @@ function migaDeProducto(producto, base, url) {
 // Lleva la vuelta a la portada y a su categoria como enlaces de verdad —no hay otra forma de
 // salir de aqui en el HTML servido—, y no lleva ni el carrusel ni los botones: una imagen
 // parpadearia al sustituirla React, y un boton que todavia no hace nada es peor que ninguno.
-function cuerpoDeProducto(producto, settings, foto) {
+// La lista de abajo, con las mismas clases que el bloque de ProductDetail.jsx. Son enlaces
+// normales: el rastreador los sigue y el visitante tambien, aunque al montar React se los
+// quede y los abra sin recargar.
+function relacionadosDeProducto(producto, productos, settings) {
+  const otros = relacionados(producto, productos);
+  if (!otros.length) return '';
+  const moneda = settings.currency || 'RD$';
+  const enlaces = otros.map((p) => {
+    const precio = precioDesde(p);
+    const etiqueta = precioAConsultar(precio) ? TEXTO_SIN_PRECIO : `${moneda} ${precio.toLocaleString('es-DO')}`;
+    return `<a class="relacionado" href="/p/${escapar(slugProducto(p))}"><span class="relacionado-nombre">${escapar(p.name)}</span><span class="relacionado-precio mono">${escapar(etiqueta)}</span></a>`;
+  }).join('');
+  return `<div class="relacionados"><h2 class="relacionados-titulo">Más en ${escapar(String(producto.category || '').trim())}</h2><div class="relacionados-lista">${enlaces}</div></div>`;
+}
+
+function cuerpoDeProducto(producto, settings, foto, productos) {
   const moneda = settings.currency || 'RD$';
   const precio = precioDesde(producto);
   const sinPrecio = precioAConsultar(precio);
@@ -105,6 +123,7 @@ function cuerpoDeProducto(producto, settings, foto) {
       ? `<div class="detail-price mono sin-precio">${escapar(TEXTO_SIN_PRECIO)}</div>`
       : `<div class="detail-price mono">${desde}${escapar(moneda)} ${escapar(precio.toLocaleString('es-DO'))}${oferta ? `<span class="precio-antes">${escapar(moneda)} ${escapar(oferta.antes.toLocaleString('es-DO'))}</span>` : ''}</div>`,
     esPorEncargo(producto) ? `<div class="detail-stock">${escapar(plazoDeEncargo(producto))}</div>` : '',
+    relacionadosDeProducto(producto, productos, settings),
     `<p class="detail-volver"><a href="/">Ver todo el catálogo de ${escapar(nombreDeTienda(settings))}</a></p>`,
     '</div></div></div>',
   ].filter(Boolean).join('');
@@ -112,7 +131,7 @@ function cuerpoDeProducto(producto, settings, foto) {
 
 const ROOT_VACIO = /<div id="root"><\/div>/;
 
-function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
+function inyectarMetaProducto(html, { producto, settings, base, ruta, productos }) {
   const url = `${base}${ruta}`;
   const titulo = tituloDeProducto(producto, settings);
   const descripcion = descripcionDe(producto, settings);
@@ -126,6 +145,9 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
     ...(producto.description ? { description: sinEtiquetas(producto.description) } : {}),
     ...(/^https?:\/\//.test(imagen) ? { image: [imagen] } : {}),
     ...(producto.category ? { category: producto.category } : {}),
+    // Marca, modelo, codigo de barras y SKU. Solo salen los que el dueño lleno de verdad: ver
+    // identificadores.cjs, donde esta explicado por que un GTIN inventado es peor que ninguno.
+    ...identificadoresSchema(producto),
     // El estado del equipo, en el vocabulario que Google entiende. En una tienda de usados es
     // de lo mas util que se le puede decir, y solo se afirma cuando el dueño lo declaro: dar
     // "nuevo" por defecto aqui seria mentir donde mas caro sale.
@@ -139,6 +161,10 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
       '@type': 'Offer', url,
       priceCurrency: moneda,
       price: precioDesde(producto),
+      // La condicion va TAMBIEN dentro de la oferta. Schema.org la admite en los dos sitios,
+      // pero la documentacion de fichas de comerciantes —la que decide si el producto entra en
+      // los resultados de compras— la lee de aqui. Repetirla no cuesta nada; faltar, si.
+      ...(condicionDe(producto) ? { itemCondition: condicionDe(producto) } : {}),
       availability: esPorEncargo(producto)
         ? 'https://schema.org/BackOrder'
         : (disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'),
@@ -185,7 +211,7 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta }) {
   // tienda en el hueco de la foto del producto confunde mas de lo que ayuda.
   if (!ROOT_VACIO.test(conCabeza)) return conCabeza;
   const propia = imagen === `${base}/og.jpg` ? '' : imagen;
-  return conCabeza.replace(ROOT_VACIO, `<div id="root">${cuerpoDeProducto(producto, settings, propia)}</div>`);
+  return conCabeza.replace(ROOT_VACIO, `<div id="root">${cuerpoDeProducto(producto, settings, propia, productos)}</div>`);
 }
 
 module.exports = { inyectarMetaProducto, descripcionDe, imagenDe, precioDesde, stockTotal, cuerpoDeProducto, migaDeProducto, escapar };

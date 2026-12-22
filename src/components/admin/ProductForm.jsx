@@ -3,6 +3,7 @@ import { getStockQty, getProductImages, getVariants } from '../../hooks/useCatal
 import VariantTable from './VariantTable';
 import { compressImage, EMOJI_GRUPOS } from '../../lib/utils';
 import { limpiarEstado, contarDestacados, esDestacado } from '../../lib/vitrina';
+import { limpiarIdentificadores, avisoDeGtin, MAX_MARCA, MAX_MODELO } from '../../lib/identificadores';
 import VitrinaFields from './VitrinaFields';
 import { PLAZO_POR_DEFECTO, MAX_PLAZO } from '../../lib/vitrina';
 import { uploadImage } from '../../lib/uploadImage';
@@ -24,6 +25,9 @@ export default function ProductForm({ editingProduct, productos, categories, set
   const [stockQty, setStockQty] = useState(editingProduct ? getStockQty(editingProduct) : 1);
   const [category, setCategory] = useState(editingProduct?.category || '');
   const [warranty, setWarranty] = useState(editingProduct?.warranty || '');
+  const [marca, setMarca] = useState(editingProduct?.marca || '');
+  const [modelo, setModelo] = useState(editingProduct?.modelo || '');
+  const [gtin, setGtin] = useState(editingProduct?.gtin || '');
   const [estadoNivel, setEstadoNivel] = useState(editingProduct?.estado?.nivel || '');
   const [estadoNota, setEstadoNota] = useState(editingProduct?.estado?.nota || '');
   const [precioAntes, setPrecioAntes] = useState(editingProduct?.precioAntes ?? '');
@@ -111,7 +115,7 @@ export default function ProductForm({ editingProduct, productos, categories, set
     }
     // Con opciones, precio y stock del producto quedan como espejo del minimo y de la suma:
     // asi una version vieja del codigo sigue mostrando algo coherente.
-    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, porEncargo: porEncargo === true, plazoEncargo: porEncargo ? plazoEncargo.trim().slice(0, MAX_PLAZO) : '', ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
+    const data = { name: name.trim(), price: conVariantes ? Math.min(...limpias.map((v) => v.price)) : Number(price), category, warranty: warranty.trim(), ...limpiarIdentificadores({ marca, modelo, gtin }), description: description.trim(), stockQty: conVariantes ? limpias.reduce((s, v) => s + v.stockQty, 0) : Math.floor(Number(stockQty)), images: images.slice(), primaryImage: images.length ? Math.min(primaryIdx, images.length - 1) : 0, estado: limpiarEstado({ nivel: estadoNivel, nota: estadoNota }), precioAntes: Number(precioAntes) > 0 ? Number(precioAntes) : null, destacado: destacado === true, porEncargo: porEncargo === true, plazoEncargo: porEncargo ? plazoEncargo.trim().slice(0, MAX_PLAZO) : '', ...(conVariantes ? { variantAxis: variantAxis.trim(), variants: limpias } : {}) };
     setSaving(true);
     try { await onSave(data, original); } finally { setSaving(false); }
   };
@@ -155,6 +159,21 @@ export default function ProductForm({ editingProduct, productos, categories, set
       <VariantTable axis={variantAxis} setAxis={setVariantAxis} variants={variants} setVariants={setVariants} currency={settings.currency} />
       <div className="field"><label htmlFor={`${uid}-category`}>Categoría</label><select id={`${uid}-category`} value={category} onChange={(e) => { const v = e.target.value; setCategory(v); setShowNewCat(v === '__new__'); }}><option value="" disabled={!!category}>Selecciona una categoría</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.emoji} {c.name}</option>)}<option value="__new__">+ Crear categoría</option></select>{showNewCat && <div className="new-category-box"><input type="text" aria-label="Nombre de la nueva categoría" placeholder="Nombre de la nueva categoría" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} /><div className="field-row"><input type="text" aria-label="Emoji de la nueva categoría" placeholder="📦" maxLength={4} value={newCatEmoji} onChange={(e) => setNewCatEmoji(e.target.value)} /><div className="hint">Puedes elegir un emoji o dejarlo vacío.</div></div><div className="emoji-grupos">{EMOJI_GRUPOS.map((g) => <div className="emoji-grupo" key={g.titulo}><span>{g.titulo}</span><div className="emoji-picks">{g.emojis.map((e) => <button type="button" className={`emoji-pick ${newCatEmoji === e ? 'activo' : ''}`} key={e} aria-label={`Usar el emoji ${e}`} aria-pressed={newCatEmoji === e} onClick={() => setNewCatEmoji(e)}>{e}</button>)}</div></div>)}</div><div className="form-actions"><button type="button" className="btn-secondary" onClick={() => { setShowNewCat(false); setCategory(''); setNewCatName(''); setNewCatEmoji(''); }}>Cancelar</button><button type="button" className="btn-primary" onClick={addNewCategory}>Guardar categoría</button></div></div>}</div>
       <div className="field warranty-field"><label htmlFor={`${uid}-warranty`}>Garantía</label><div className="input-with-icon"><span>✓</span><input id={`${uid}-warranty`} type="text" value={warranty} onChange={(e) => setWarranty(e.target.value)} placeholder="Ej. 6 meses, 1 año, Sin garantía" /></div><div className="hint">Esta información aparecerá en la tarjeta del producto.</div></div>
+      {/* Lo que Google pide para que el producto pueda salir en los resultados de compras.
+          No se enseña en la tienda: va solo en el schema. Los tres son opcionales, y es a
+          proposito —de los 50 productos de esta tienda, muchos no tienen codigo de barras—,
+          pero cada uno que se llene es un producto mas que puede aparecer. */}
+      <div className="field-row">
+        <div className="field"><label htmlFor={`${uid}-marca`}>Marca</label><input id={`${uid}-marca`} type="text" maxLength={MAX_MARCA} value={marca} onChange={(e) => setMarca(e.target.value)} placeholder="Ej. Dell, HP, Fantech" /><div className="hint">La del fabricante, no la de la tienda.</div></div>
+        <div className="field"><label htmlFor={`${uid}-modelo`}>Modelo</label><input id={`${uid}-modelo`} type="text" maxLength={MAX_MODELO} value={modelo} onChange={(e) => setModelo(e.target.value)} placeholder="Ej. LM22-A200Y" /><div className="hint">El código del fabricante, si lo trae.</div></div>
+      </div>
+      <div className="field">
+        <label htmlFor={`${uid}-gtin`}>Código de barras</label>
+        <input id={`${uid}-gtin`} type="text" inputMode="numeric" maxLength={14} value={gtin} onChange={(e) => setGtin(e.target.value)} placeholder="Ej. 4006381333931" aria-describedby={`${uid}-gtin-aviso`} />
+        <div className={`hint${avisoDeGtin(gtin) ? ' hint-aviso' : ''}`} id={`${uid}-gtin-aviso`} role={avisoDeGtin(gtin) ? 'alert' : undefined}>
+          {avisoDeGtin(gtin) || 'El número que está debajo de las rayas, en la caja. Opcional.'}
+        </div>
+      </div>
       <div className="field"><label htmlFor={`${uid}-description`}>Descripción detallada</label><textarea id={`${uid}-description`} style={{ minHeight: 90 }} placeholder="Detalles, color, capacidad, especificaciones, etc." value={description} onChange={(e) => setDescription(e.target.value)} /><div className="hint">Se muestra al abrir el detalle del producto.</div></div>
       {/* Como se presenta en la tienda, separado de lo que describe al producto. Los tres
           campos pueden quedarse vacios y entonces no se dibuja nada: mejor callar que decir
