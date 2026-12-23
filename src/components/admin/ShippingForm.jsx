@@ -62,6 +62,18 @@ export default function ShippingForm({ envio, setEnvio, currency }) {
             )}
             <button type="button" className="btn-secondary" onClick={agregarZona}>+ Agregar zona</button>
           </div>
+
+          {/* El plazo va aparte de las zonas porque suele ser el mismo para todas, y pedirlo
+              zona por zona sería trabajo para nada. Vacío no se publica. */}
+          <div className="field">
+            <label htmlFor={`${uid}-dias`}>Días hábiles en llegar</label>
+            <div className="dias-entrega">
+              <input id={`${uid}-dias`} type="number" min="1" max="90" placeholder="de" value={envio.diasMin || ''} onChange={(e) => cambiar('diasMin', e.target.value)} aria-label="Mínimo de días hábiles" />
+              <span>a</span>
+              <input type="number" min="1" max="90" placeholder="a" value={envio.diasMax || ''} onChange={(e) => cambiar('diasMax', e.target.value)} aria-label="Máximo de días hábiles" />
+            </div>
+            <div className="hint">Solo para declarárselo a Google junto al precio del envío. Déjalo vacío si no quieres prometer un plazo.</div>
+          </div>
         </>
       )}
     </div>

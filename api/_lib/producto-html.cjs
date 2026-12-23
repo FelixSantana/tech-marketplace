@@ -17,6 +17,7 @@ const { nombreDeTienda } = require('./tienda.cjs');
 const { tituloDeProducto } = require('./titulos.cjs');
 const { rutaCategoria } = require('./categorias.cjs');
 const { monedaIso } = require('./moneda.cjs');
+const { envioSchema, devolucionSchema } = require('./politicas.cjs');
 const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo, esServicio } = require('./vitrina.cjs');
 const { identificadoresSchema } = require('./identificadores.cjs');
 const { relacionados } = require('./relacionados.cjs');
@@ -140,6 +141,8 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
   const moneda = monedaIso((settings || {}).currency);
 
   const servicio = esServicio(producto);
+  const envio = servicio ? [] : envioSchema(settings);
+  const devolucion = servicio ? null : devolucionSchema(settings);
 
   // La oferta es lo unico que un producto y un servicio declaran igual: cuanto cuesta y donde
   // se pide. Lo demas cambia, y por eso se arma aparte.
@@ -163,6 +166,13 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
       availability: esPorEncargo(producto)
         ? 'https://schema.org/BackOrder'
         : (disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'),
+      // Cuanto cuesta que llegue y que pasa si lo devuelven. Los dos salen de lo que el dueño
+      // tiene puesto en Ajustes, y mientras no lo ponga no sale nada: ver politicas.cjs.
+      //
+      // Un servicio no lleva ninguno de los dos. Un mantenimiento de laptop no se envia por
+      // zonas ni se devuelve en siete dias, y declararlo seria prometer algo que no existe.
+      ...(envio.length ? { shippingDetails: envio.length === 1 ? envio[0] : envio } : {}),
+      ...(devolucion ? { hasMerchantReturnPolicy: devolucion } : {}),
     }),
   };
 
