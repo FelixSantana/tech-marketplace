@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const {
-  suplidorDe, destinoDe, esDireccionPrivada, decodificar, textoDeHtml,
+  suplidorDe, destinoDe, motivoDeRechazo, esDireccionPrivada, decodificar, textoDeHtml,
   metaOpenGraph, precioPorPatron, precioDeVenta, ajustesDeImportacion,
   desdeWoo, desdeHtml, SUPLIDORES, slugPorDefecto, apiPorDefecto, fallaDeEstado,
   tablaDeSuplidores, monedaLocal, costoEnMonedaLocal, cifrasDeImportacion,
@@ -68,10 +68,63 @@ describe('a dónde se pide el dato', () => {
     expect(destinoDe('https://dataimport.com/carrito/')).toBe(null);
   });
 
+  // La dirección que da el buscador de Data Import: el camino no lleva el slug y el producto
+  // va en la consulta. Antes se perdía entera, porque suplidorDe solo miraba el camino.
+  it('de una URL con SKU sale la API filtrada por SKU', () => {
+    const d = destinoDe('https://dataimport.com/producto/?sku=60095');
+    expect(d.tipo).toBe('json');
+    expect(d.url).toBe('https://dataimport.com/wp-json/wc/store/v1/products?sku=60095');
+  });
+
+  it('el slug manda sobre el SKU: es la dirección canónica del producto', () => {
+    const d = destinoDe('https://dataimport.com/tienda/un-monitor/?sku=60095');
+    expect(d.url).toBe('https://dataimport.com/wp-json/wc/store/v1/products?slug=un-monitor');
+  });
+
+  it('un SKU con cosas raras no se usa: va dentro de una dirección', () => {
+    for (const malo of ['../../etc', 'a b', 'x&y=1', '<script>', '', '   ']) {
+      expect(destinoDe(`https://dataimport.com/producto/?sku=${encodeURIComponent(malo)}`)).toBe(null);
+    }
+  });
+
+  it('acepta los SKU que se parecen a los de verdad', () => {
+    for (const bueno of ['60095', 'ABC-123', 'lap.top_9']) {
+      expect(destinoDe(`https://dataimport.com/producto/?sku=${bueno}`).url).toContain(`sku=${encodeURIComponent(bueno)}`);
+    }
+  });
+
   it('del suplidor sin API se pide su propia página', () => {
     const d = destinoDe('https://tienda.omega.com.do/es/product/consul/107185');
     expect(d.tipo).toBe('html');
     expect(d.url).toBe('https://tienda.omega.com.do/es/product/consul/107185');
+  });
+});
+
+// No conocer la tienda y no entender el enlace son dos problemas distintos, y el dueño tiene
+// que poder distinguirlos: lo primero se arregla en Ajustes, lo segundo copiando otra
+// dirección. Los dos daban el mismo aviso, el de la tienda desconocida, y decirle que Data
+// Import no está admitido con Data Import escrito en la lista de arriba parece un programa roto.
+describe('por qué se rechaza una dirección', () => {
+  it('una tienda que no está en la lista', () => {
+    expect(motivoDeRechazo('https://cualquiera.com/producto/x/')).toBe('SUPLIDOR_NO_ADMITIDO');
+    expect(motivoDeRechazo('https://dataimport.com.evil.net/tienda/x/')).toBe('SUPLIDOR_NO_ADMITIDO');
+    expect(motivoDeRechazo('no es una url')).toBe('SUPLIDOR_NO_ADMITIDO');
+  });
+
+  it('una tienda admitida, pero un enlace que no es de producto', () => {
+    expect(motivoDeRechazo('https://dataimport.com/')).toBe('ENLACE_NO_RECONOCIDO');
+    expect(motivoDeRechazo('https://dataimport.com/carrito/')).toBe('ENLACE_NO_RECONOCIDO');
+    expect(motivoDeRechazo('https://dataimport.com/producto/?sku=')).toBe('ENLACE_NO_RECONOCIDO');
+  });
+
+  it('un enlace que sí se puede importar no tiene motivo de rechazo', () => {
+    expect(motivoDeRechazo('https://dataimport.com/tienda/un-monitor/')).toBe('');
+    expect(motivoDeRechazo('https://dataimport.com/producto/?sku=60095')).toBe('');
+    expect(motivoDeRechazo('https://tienda.omega.com.do/es/product/consul/107185')).toBe('');
+  });
+
+  it('http no es "enlace raro de una tienda conocida": es otra cosa y se rechaza entera', () => {
+    expect(motivoDeRechazo('http://dataimport.com/tienda/x/')).toBe('SUPLIDOR_NO_ADMITIDO');
   });
 });
 

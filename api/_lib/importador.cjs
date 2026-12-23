@@ -168,7 +168,10 @@ function suplidorDe(url, extra) {
   if (u.protocol !== 'https:') return null;
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   const cfg = tablaDeSuplidores(extra)[host];
-  return cfg ? { host, ruta: u.pathname, cfg } : null;
+  // La parte de despues del `?` viaja tambien. Antes se tiraba, y por eso una direccion como
+  // /producto/?sku=60095 —que es la que da el buscador de Data Import— llegaba aqui convertida
+  // en /producto/ a secas: sin slug que sacar y sin el unico dato que la identificaba.
+  return cfg ? { host, ruta: u.pathname, consulta: u.searchParams, cfg } : null;
 }
 
 // Cómo se saca el slug de una dirección de WooCommerce cuando el suplidor no dice otra cosa: el
@@ -182,6 +185,27 @@ const slugPorDefecto = (ruta) => {
 
 // La dirección de la API de la tienda, que en WooCommerce es siempre la misma y es pública.
 const apiPorDefecto = (slug, host) => `https://${host}/wp-json/wc/store/v1/products?slug=${encodeURIComponent(slug)}`;
+
+// El SKU como segunda forma de nombrar un producto.
+//
+// No todas las direcciones de una tienda WooCommerce llevan el slug. La de Data Import que
+// pegó el dueño es `/producto/?sku=60095`: el camino no dice nada y el producto va en la
+// consulta. Es la direccion que dan su buscador y su catalogo interno, asi que es la que
+// cualquiera tiene a mano cuando esta comprando.
+//
+// La Store API filtra por `sku` igual que por `slug`, devuelve lo mismo —una lista con el
+// producto dentro— y el resto del camino no nota la diferencia. Comprobado contra la API de
+// Data Import con el 60095 del dueño: contesta 200 con la laptop ASUS TUF A16.
+const SKU_MAX = 64;
+const skuPorDefecto = (consulta) => {
+  const v = consulta && typeof consulta.get === 'function' ? consulta.get('sku') : '';
+  // Lo que se admite como SKU: letras, cifras, guiones y puntos. Va dentro de una direccion
+  // que esta funcion construye, asi que no se deja pasar nada que pueda torcerla.
+  const limpio = String(v == null ? '' : v).trim().slice(0, SKU_MAX);
+  return /^[A-Za-z0-9._-]+$/.test(limpio) ? limpio : '';
+};
+
+const apiPorSkuPorDefecto = (sku, host) => `https://${host}/wp-json/wc/store/v1/products?sku=${encodeURIComponent(sku)}`;
 
 // La dirección que hay que descargar: para WooCommerce no es la página, es su API.
 //
@@ -197,10 +221,27 @@ function destinoDe(url, extra) {
   const s = suplidorDe(url, extra);
   if (!s) return null;
   if (s.cfg.estrategia !== 'woocommerce') return { url: `https://${s.host}${s.ruta}`, cfg: s.cfg, tipo: 'html' };
+  // El slug manda: es la direccion canonica del producto. El SKU es el plan B, para las
+  // direcciones que no lo llevan en el camino.
   const slug = (s.cfg.slugDesde || slugPorDefecto)(s.ruta);
-  if (!slug) return null;
-  return { url: (s.cfg.api || apiPorDefecto)(slug, s.host), cfg: s.cfg, tipo: 'json' };
+  if (slug) return { url: (s.cfg.api || apiPorDefecto)(slug, s.host), cfg: s.cfg, tipo: 'json' };
+  const sku = (s.cfg.skuDesde || skuPorDefecto)(s.consulta);
+  if (sku) return { url: (s.cfg.apiPorSku || apiPorSkuPorDefecto)(sku, s.host), cfg: s.cfg, tipo: 'json' };
+  return null;
 }
+
+// Por que falla una direccion que no se puede importar: no es lo mismo no conocer la tienda
+// que no entender el enlace.
+//
+// Las dos cosas devolvian null en destinoDe y el panel soltaba el mismo aviso para las dos.
+// Pegando una direccion de Data Import —que SI es un suplidor admitido— el dueño leia que Data
+// Import no estaba admitido, con la lista de los tres suplidores que ya tenia delante. Un
+// mensaje que contradice lo que la pantalla acaba de decir no se interpreta como un error de
+// enlace: se interpreta como que el programa esta roto.
+const motivoDeRechazo = (url, extra) => {
+  if (destinoDe(url, extra)) return '';
+  return suplidorDe(url, extra) ? 'ENLACE_NO_RECONOCIDO' : 'SUPLIDOR_NO_ADMITIDO';
+};
 
 // --- Qué significa que el suplidor conteste mal ---
 //
@@ -425,7 +466,8 @@ const MENSAJES_AVISO = {
 module.exports = {
   SUPLIDORES, AJUSTES_POR_DEFECTO, MAX_FOTOS, MENSAJES_AVISO, MONEDA_LOCAL_POR_DEFECTO,
   tablaDeSuplidores, monedaLocal, costoEnMonedaLocal, cifrasDeImportacion,
-  suplidorDe, destinoDe, esDireccionPrivada, slugPorDefecto, apiPorDefecto, fallaDeEstado,
+  suplidorDe, destinoDe, motivoDeRechazo, esDireccionPrivada, slugPorDefecto, apiPorDefecto,
+  skuPorDefecto, apiPorSkuPorDefecto, SKU_MAX, fallaDeEstado,
   decodificar, textoDeHtml, metaOpenGraph, precioPorPatron,
   ajustesDeImportacion, precioDeVenta, desdeWoo, desdeHtml,
 };
