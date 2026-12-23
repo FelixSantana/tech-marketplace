@@ -318,8 +318,8 @@ describe('por encargo', () => {
 
 describe('servicios', () => {
   // Un mantenimiento no tiene código de barras, ni está "nuevo", ni hay tres en el almacén.
-  // Lo que cambia es el tipo que se declara en los datos estructurados, nada de lo que ve el
-  // visitante: por eso aquí solo se vigila que la marca se lea igual en los dos lados.
+  // Cambia el tipo que se declara en los datos estructurados y, desde que el dueño lo vio en
+  // su propia ficha, también lo que se le enseña al visitante sobre las existencias.
   it('solo es servicio lo que el dueño marcó como tal', () => {
     expect(esServicio({ esServicio: true })).toBe(true);
     expect(esServicio({ esServicio: false })).toBe(false);
@@ -337,6 +337,18 @@ describe('servicios', () => {
     expect(esServicio(null)).toBe(false);
     expect(esServicio(undefined)).toBe(false);
     expect(esServicio({})).toBe(false);
+  });
+
+  // El número que lleva un servicio es el que el dueño escribió para que el botón no se le
+  // apagara, no unidades en un almacén. "Quedan 2 mantenimientos" es una urgencia inventada,
+  // y la de verdad —que no le quede agenda— no está en ese número.
+  it('no avisa de últimas unidades: no se cuentan por unidades', () => {
+    const servicio = (extra = {}) => producto({ esServicio: true, ...extra });
+    expect(quedanPocas(servicio({ stockQty: 1 }))).toBe(false);
+    expect(quedanPocas(servicio({ stockQty: 2 }))).toBe(false);
+    expect(textoDePocas(servicio({ stockQty: 1 }))).toBe('');
+    // Y el mismo producto sin marcar sí avisa: lo que lo calla es la casilla, no otra cosa.
+    expect(quedanPocas(producto({ stockQty: 1 }))).toBe(true);
   });
 
   it('el servidor dice exactamente lo mismo', () => {

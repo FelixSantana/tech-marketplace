@@ -125,6 +125,10 @@ export function quedanPocas(producto) {
   // Lo que se trae por encargo no tiene unidades que se acaben: "quedan 2" seria inventarse
   // una urgencia que no existe, que es justo lo que esta tienda no puede permitirse.
   if (esPorEncargo(producto)) return false;
+  // Un servicio tampoco. El numero que lleva un mantenimiento no son unidades en un almacen:
+  // es lo que el dueño escribio para que el boton no se le apagara. "Quedan 2 mantenimientos"
+  // es una urgencia inventada, y la de verdad —que no le quede agenda— no esta en ese numero.
+  if (esServicio(producto)) return false;
   const stock = getStockQty(producto);
   return stock > 0 && stock <= UMBRAL_POCAS;
 }
