@@ -265,6 +265,32 @@ describe('importar con un suplidor de Ajustes', () => {
     expect(pedidas).toEqual([]);
   });
 
+  // La dirección que da el buscador de Data Import. Se pierde el slug, pero el SKU basta: la
+  // Store API filtra por él igual que por el slug.
+  it('importa desde una dirección que solo lleva el SKU', async () => {
+    const { res, pedidas } = await pedir({ url: 'https://dataimport.com/producto/?sku=60095' }, { catalogo: AJUSTES, tienda: storeApi });
+    expect(res.codigo).toBe(200);
+    expect(res.cuerpo.suplidor).toBe('Data Import');
+    expect(res.cuerpo.producto.nombre).toBeTruthy();
+    // Se preguntó por el SKU, no por un slug inventado a partir de "/producto/".
+    expect(pedidas[0]).toContain('sku=60095');
+    expect(pedidas[0]).not.toContain('slug=');
+  });
+
+  // Lo que pasó de verdad: el dueño pegó una dirección de Data Import —que está en la lista
+  // que tenía delante— y el panel le dijo que solo podía leer de Data Import, Omega Tech y
+  // Laptop Supply USA. Un aviso que contradice la pantalla no se lee como un enlace malo.
+  it('un enlace raro de un suplidor ADMITIDO no dice que el suplidor no se admite', async () => {
+    const { res, pedidas } = await pedir({ url: 'https://dataimport.com/carrito/' }, { catalogo: AJUSTES, tienda: storeApi });
+    expect(res.codigo).toBe(400);
+    expect(res.cuerpo.error).toBe('ENLACE_NO_RECONOCIDO');
+    expect(res.cuerpo.message).toContain('Data Import');
+    expect(res.cuerpo.message).not.toContain('solo puedo leer');
+    expect(res.cuerpo.ayuda).toContain('copia la dirección');
+    // Y no se le pide nada al suplidor: no hay a dónde ir.
+    expect(pedidas).toEqual([]);
+  });
+
   // Los datos guardados no se creen: la lista se vuelve a limpiar en cada importación.
   it('un suplidor inválido metido a mano en los ajustes no sirve de llave', async () => {
     const sucio = { settings: { suplidores: [{ host: '169.254.169.254', moneda: 'DOP' }, { host: 'sin-moneda.example.net' }] }, products: [], version: 1 };

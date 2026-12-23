@@ -11,7 +11,7 @@ const { put } = require('@vercel/blob');
 const { kvGet } = require('../_lib/kv.cjs');
 const { AUTH_KEY, verifyToken, extractBearer } = require('../_lib/auth.cjs');
 const { buildPathname, blobConfigured, opcionesDeAlmacen, TIPOS_PERMITIDOS, MAX_BYTES } = require('../_lib/upload-logic.cjs');
-const { destinoDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, tablaDeSuplidores, monedaLocal, MAX_FOTOS } = require('../_lib/importador.cjs');
+const { destinoDe, motivoDeRechazo, suplidorDe, desdeWoo, desdeHtml, esDireccionPrivada, fallaDeEstado, tablaDeSuplidores, monedaLocal, MAX_FOTOS } = require('../_lib/importador.cjs');
 const { hostLimpio, monedaLimpia, suplidoresDeAjustes, MAX_SUPLIDORES } = require('../_lib/suplidores.cjs');
 const dns = require('node:dns').promises;
 
@@ -243,6 +243,17 @@ module.exports = async function importar(req, res, body) {
 
   const destino = destinoDe(url, deAjustes);
   if (!destino) {
+    // El enlace es de una tienda que SÍ se admite, pero no apunta a un producto: la portada,
+    // el carrito, una categoría. Decirle aquí que el suplidor no está admitido —con su nombre
+    // en la lista que tiene encima— es mandarlo a arreglar lo que no está roto.
+    if (motivoDeRechazo(url, deAjustes) === 'ENLACE_NO_RECONOCIDO') {
+      const suplidor = suplidorDe(url, deAjustes);
+      return res.status(400).json({
+        error: 'ENLACE_NO_RECONOCIDO',
+        message: `Ese enlace de ${suplidor.cfg.nombre} no apunta a un producto.`,
+        ayuda: 'Abre el producto en su página y copia la dirección de la barra, o pega una que lleve el SKU.',
+      });
+    }
     return res.status(400).json({
       error: 'SUPLIDOR_NO_ADMITIDO',
       message: `Por ahora solo puedo leer de ${nombresDeSuplidores(tablaDeSuplidores(deAjustes))}.`,
