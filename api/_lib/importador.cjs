@@ -261,16 +261,91 @@ const fallaDeEstado = (status) => FALLA_POR_ESTADO[Number(status)] || 'RESPUESTA
 // Se comprueba la IP, no el nombre: un nombre de la lista puede resolver a una dirección interna
 // (y volver a resolverla en cada redirección es justo lo que se olvida). 169.254.169.254 es la
 // de metadatos de la nube, que es lo que se busca en un ataque de este tipo.
-function esDireccionPrivada(ip) {
-  const s = String(ip || '');
-  if (/^::1$|^fe80:|^fc|^fd/i.test(s)) return true;
-  const v4 = s.replace(/^::ffff:/i, '');
-  const p = v4.split('.').map(Number);
+//
+// SOBRE IPv6. La version de antes miraba cuatro prefijos escritos a mano y despues partia la
+// direccion por los puntos; cualquier cosa que no quedara en cuatro trozos se daba por privada.
+// Cerrar por si acaso ante lo que no se entiende esta bien, pero una direccion IPv6 normal no
+// tiene puntos, asi que TODA IPv6 publica caia ahi dentro. Y eso no era teorico: dataimport.com
+// esta detras de Cloudflare y publica 2606:4700:3108::ac42:291f, de modo que el importador
+// nunca pudo leer de Data Import desde el servidor. Lo que lo tapaba es que los otros dos
+// suplidores no tienen IPv6, asi que ellos si funcionaban y el fallo parecia cosa del enlace.
+//
+// Ahora la IPv6 se entiende de verdad. Lo que sigue cerrado: ::, ::1, fe80::/10 (enlace local),
+// fc00::/7 (local unica), ff00::/8 (multidifusion), 100::/64 (descarte), 2001::/23 —donde vive
+// Teredo— y 2001:db8::/32, la de documentacion. Y lo importante: las formas que ESCONDEN una IPv4
+// dentro de una IPv6 —::ffff:a.b.c.d, ::a.b.c.d, 64:ff9b:: de NAT64 y 2002:: de 6to4— se
+// desenvuelven y se juzgan con las reglas de IPv4, porque 2002:7f00:1:: es 127.0.0.1 con otro
+// traje y ::ffff:a9fe:a9fe es la direccion de metadatos de la nube.
+const GRUPOS_IPV6 = 8;
+
+// La direccion partida en sus ocho grupos de 16 bits, o null si no se entiende.
+function gruposDeIpv6(texto) {
+  let s = String(texto).trim().toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/%[^:]*$/, '');
+  if (!s.includes(':')) return null;
+  // Una cola escrita como IPv4 (::ffff:172.66.42.225) ocupa los dos ultimos grupos.
+  const cola = s.match(/(?:^|:)((?:\d{1,3}\.){3}\d{1,3})$/);
+  if (cola) {
+    const o = cola[1].split('.').map(Number);
+    if (o.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    s = s.slice(0, s.length - cola[1].length)
+      + `${(((o[0] << 8) | o[1]) >>> 0).toString(16)}:${(((o[2] << 8) | o[3]) >>> 0).toString(16)}`;
+  }
+  const lados = s.split('::');
+  if (lados.length > 2) return null;
+  const partir = (x) => (x ? x.split(':') : []);
+  const izq = partir(lados[0]);
+  const der = lados.length === 2 ? partir(lados[1]) : [];
+  const relleno = lados.length === 2 ? GRUPOS_IPV6 - izq.length - der.length : 0;
+  if (relleno < 0) return null;
+  const todos = [...izq, ...Array(relleno).fill('0'), ...der];
+  if (todos.length !== GRUPOS_IPV6) return null;
+  const nums = todos.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : -1));
+  return nums.some((n) => n < 0) ? null : nums;
+}
+
+// La IPv4 que una IPv6 lleva dentro, si la lleva. Se juzga por las reglas de IPv4.
+const comoV4 = (alto, bajo) => `${alto >> 8}.${alto & 255}.${bajo >> 8}.${bajo & 255}`;
+function v4Dentro(g) {
+  const ceros = (desde, hasta) => g.slice(desde, hasta).every((x) => x === 0);
+  if (ceros(0, 5) && g[5] === 0xffff) return comoV4(g[6], g[7]);                      // ::ffff:a.b.c.d
+  // En NAT64 los dos primeros grupos NO son cero: son el 64:ff9b que da nombre al prefijo.
+  if (g[0] === 0x64 && g[1] === 0xff9b && ceros(2, 6)) return comoV4(g[6], g[7]);     // 64:ff9b::/96
+  if (g[0] === 0x2002) return comoV4(g[1], g[2]);                                     // 6to4
+  if (ceros(0, 6) && (g[6] || g[7])) return comoV4(g[6], g[7]);                       // ::a.b.c.d
+  return '';
+}
+
+function ipv6Privada(g) {
+  const [a, b] = g;
+  if (g.every((n) => n === 0)) return true;                              // ::
+  if ((a & 0xffc0) === 0xfe80) return true;                              // fe80::/10 enlace local
+  if ((a & 0xfe00) === 0xfc00) return true;                              // fc00::/7 local unica
+  if ((a & 0xff00) === 0xff00) return true;                              // ff00::/8 multidifusion
+  if (a === 0x0100 && b === 0 && g[2] === 0 && g[3] === 0) return true;  // 100::/64 descarte
+  if (a === 0x2001 && b < 0x0200) return true;                           // 2001::/23, Teredo dentro
+  if (a === 0x2001 && b === 0x0db8) return true;                         // 2001:db8::/32 documentacion
+  return false;
+}
+
+function v4Privada(texto) {
+  const p = String(texto).split('.').map(Number);
   if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
   const [a, b] = p;
   return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
     || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+}
+
+function esDireccionPrivada(ip) {
+  const s = String(ip == null ? '' : ip).trim().toLowerCase();
+  if (!s) return true;
+  if (!s.includes(':')) return v4Privada(s);
+  const g = gruposDeIpv6(s);
+  // Lo que no se entiende se cierra. Eso no cambia: lo que cambia es que ahora se entienden
+  // las IPv6, en vez de caer todas en este saco.
+  if (!g) return true;
+  const dentro = v4Dentro(g);
+  return dentro ? v4Privada(dentro) : ipv6Privada(g);
 }
 
 // --- El precio ---

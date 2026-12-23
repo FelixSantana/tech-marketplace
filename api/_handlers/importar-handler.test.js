@@ -277,6 +277,31 @@ describe('importar con un suplidor de Ajustes', () => {
     expect(pedidas[0]).not.toContain('slug=');
   });
 
+  // El segundo muro, y el que de verdad tenía parado esto: Data Import está detrás de
+  // Cloudflare y su nombre resuelve también a IPv6. La comprobación de direcciones daba por
+  // privada cualquier IPv6, así que la importación moría antes de salir a la red con un "esa
+  // dirección no se puede consultar". Los otros dos suplidores no tienen IPv6, y por eso el
+  // fallo parecía cosa del enlace y no del servidor.
+  it('un suplidor que resuelve a IPv6 pública se puede leer', async () => {
+    const { res, pedidas } = await pedir(
+      { url: 'https://dataimport.com/producto/?sku=60095' },
+      { catalogo: AJUSTES, tienda: storeApi, ip: '2606:4700:3108::ac42:291f' },
+    );
+    expect(res.codigo).toBe(200);
+    expect(pedidas[0]).toContain('sku=60095');
+  });
+
+  it('una IPv4 interna disfrazada de IPv6 no pasa, y no se sale a la red', async () => {
+    for (const ip of ['::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', '2002:7f00:1::1', 'fd00::1']) {
+      const { res, pedidas } = await pedir(
+        { url: 'https://dataimport.com/producto/?sku=60095' },
+        { catalogo: AJUSTES, tienda: storeApi, ip },
+      );
+      expect(res.cuerpo.error, ip).toBe('DESTINO_NO_PERMITIDO');
+      expect(pedidas, ip).toEqual([]);
+    }
+  });
+
   // Lo que pasó de verdad: el dueño pegó una dirección de Data Import —que está en la lista
   // que tenía delante— y el panel le dijo que solo podía leer de Data Import, Omega Tech y
   // Laptop Supply USA. Un aviso que contradice la pantalla no se lee como un enlace malo.

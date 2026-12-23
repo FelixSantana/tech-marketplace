@@ -141,6 +141,64 @@ describe('direcciones que no se pueden pedir', () => {
       expect(esDireccionPrivada(ip), ip).toBe(false);
     }
   });
+
+  // El fallo que tuvo parado el importador de Data Import: la comprobación partía la dirección
+  // por los puntos y lo que no quedaba en cuatro trozos se daba por privado. Una IPv6 no tiene
+  // puntos, así que TODAS caían ahí. dataimport.com está detrás de Cloudflare y publica IPv6;
+  // los otros dos suplidores no, y por eso ellos sí funcionaban y esto no se veía.
+  it('deja pasar las IPv6 públicas, que es lo que estaba roto', () => {
+    for (const ip of [
+      '2606:4700:3108::ac42:291f', // la de dataimport.com, de verdad
+      '2606:4700:3108::ac42:2ae1',
+      '2001:4860:4860::8888',      // el DNS de Google
+      '2a00:1450:4001:80e::200e',
+      '2606:4700:3108:0000:0000:0000:ac42:291f', // la misma, escrita entera
+      '[2606:4700::1]',            // entre corchetes, como en una URL
+      '2606:4700::1%eth0',         // con zona
+    ]) {
+      expect(esDireccionPrivada(ip), ip).toBe(false);
+    }
+  });
+
+  it('sigue cerrando las IPv6 que no se pueden pedir', () => {
+    for (const ip of [
+      '::', '::1', '0:0:0:0:0:0:0:1',
+      'fe80::1', 'FE80::abcd', 'febf::1',        // enlace local, en todo su rango
+      'fc00::1', 'fd12:3456::1',                 // local única
+      'ff02::1', 'ff00::',                       // multidifusión
+      '100::1',                                  // descarte
+      '2001::1', '2001:db8::1',                  // Teredo y documentación
+    ]) {
+      expect(esDireccionPrivada(ip), ip).toBe(true);
+    }
+  });
+
+  // Lo que de verdad hay que vigilar: una IPv4 interna disfrazada de IPv6. Se desenvuelve y se
+  // juzga con las reglas de IPv4, porque si no, el agujero entra por aquí.
+  it('desenvuelve la IPv4 que una IPv6 lleva escondida dentro', () => {
+    for (const ip of [
+      '::ffff:127.0.0.1', '::ffff:169.254.169.254', '::ffff:10.0.0.5', '::ffff:192.168.1.1',
+      '::ffff:7f00:1',          // la misma 127.0.0.1, escrita en hexadecimal
+      '::ffff:a9fe:a9fe',       // la de metadatos de la nube, en hexadecimal
+      '::127.0.0.1',            // la forma en desuso
+      '64:ff9b::169.254.169.254', // NAT64
+      '64:ff9b::a9fe:a9fe',
+      '2002:7f00:1::1',         // 6to4 envolviendo 127.0.0.1
+      '2002:a9fe:a9fe::1',
+    ]) {
+      expect(esDireccionPrivada(ip), ip).toBe(true);
+    }
+    // Y la misma envoltura con una dirección pública dentro sí pasa: no se cierra por la forma.
+    expect(esDireccionPrivada('::ffff:8.8.8.8')).toBe(false);
+    expect(esDireccionPrivada('64:ff9b::8.8.8.8')).toBe(false);
+  });
+
+  it('lo que no se entiende se sigue cerrando', () => {
+    for (const ip of ['basura', '', null, undefined, '1.2.3', '1.2.3.4.5', '999.1.1.1',
+      '::ggg', '1::2::3', '2606:4700:3108:0:0:0:0:0:1', 'http://8.8.8.8', '::ffff:999.1.1.1']) {
+      expect(esDireccionPrivada(ip), String(ip)).toBe(true);
+    }
+  });
 });
 
 describe('el precio de venta', () => {
