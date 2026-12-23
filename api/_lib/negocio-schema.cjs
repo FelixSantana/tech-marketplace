@@ -36,6 +36,7 @@ function datosDeNegocio(settings) {
     horario: texto(n.horario, 80),
     cobertura: n.cobertura === undefined ? COBERTURA_POR_DEFECTO : texto(n.cobertura, 80),
     correo: texto(n.correo, 120),
+    pais: texto(n.pais, 2).toUpperCase(),
     pagos: pagos || (n.pagos === undefined ? PAGOS_POR_DEFECTO.slice() : []),
   };
 }

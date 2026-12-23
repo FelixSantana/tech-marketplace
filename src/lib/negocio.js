@@ -94,6 +94,9 @@ export function datosDeNegocio(settings) {
     // (tienda que nunca lo toco) significa "pon lo de siempre".
     cobertura: n.cobertura === undefined ? COBERTURA_POR_DEFECTO : texto(n.cobertura, 80),
     correo: texto(n.correo, 120),
+    // El pais en codigo de dos letras, para Google. No se adivina ni se rellena: ver
+    // paisIso en politicas.cjs.
+    pais: texto(n.pais, 2).toUpperCase(),
     pagos: pagos || (n.pagos === undefined ? PAGOS_POR_DEFECTO.slice() : []),
   };
 }
@@ -108,6 +111,7 @@ export function limpiarNegocio(negocio) {
     horario: texto(n.horario, 80),
     cobertura: texto(n.cobertura, 80),
     correo: texto(n.correo, 120),
+    pais: texto(n.pais, 2).toUpperCase(),
     pagos: String(n.pagos == null ? '' : n.pagos).split(',').map((p) => texto(p, 40)).filter(Boolean),
   };
 }

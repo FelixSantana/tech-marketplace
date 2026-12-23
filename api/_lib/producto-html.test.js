@@ -354,3 +354,60 @@ describe('el cuerpo de la ficha', () => {
     expect(r).not.toContain('<h1 class="detail-name">');
   });
 });
+
+// Lo que Search Console pedía en Fichas de comerciantes y la tienda no decía: cuánto cuesta
+// que llegue y qué pasa si lo devuelven. Los dos salen de Ajustes y los dos se callan mientras
+// el dueño no los ponga, que es la diferencia entre no declarar y prometer lo que no es.
+describe('envío y devoluciones en la oferta', () => {
+  const conPoliticas = {
+    ...settings,
+    negocio: { ...(settings.negocio || {}), pais: 'DO' },
+    envio: { activo: true, zonas: [{ id: 'z1', nombre: 'Santo Domingo', precio: 250 }], retiroEnTienda: false, direccionTienda: '', pedidoMinimo: 0 },
+    devoluciones: { configurado: true, acepta: true, dias: 7, quienPaga: 'cliente', donde: 'tienda' },
+  };
+  const conPoliticasHtml = (producto = laptop) => inyectarMetaProducto(html, { producto, settings: conPoliticas, base: BASE, ruta: '/p/x' });
+
+  it('sin configurar nada, la oferta sale como hasta hoy', () => {
+    const oferta = schemaDe(inyectarMetaProducto(html, { producto: laptop, settings, base: BASE, ruta: '/p/x' })).offers;
+    expect(oferta.shippingDetails).toBeUndefined();
+    expect(oferta.hasMerchantReturnPolicy).toBeUndefined();
+    // Y lo que ya funcionaba sigue igual.
+    expect(oferta.price).toBe(7500);
+    expect(oferta.priceCurrency).toBe('DOP');
+  });
+
+  it('con una sola zona, shippingDetails va suelto y no dentro de una lista', () => {
+    const oferta = schemaDe(conPoliticasHtml()).offers;
+    expect(Array.isArray(oferta.shippingDetails)).toBe(false);
+    expect(oferta.shippingDetails.shippingRate).toEqual({ '@type': 'MonetaryAmount', value: 250, currency: 'DOP' });
+    expect(oferta.shippingDetails.shippingDestination.addressRegion).toBe('Santo Domingo');
+  });
+
+  it('con varias zonas van todas', () => {
+    const dos = { ...conPoliticas, envio: { ...conPoliticas.envio, zonas: [...conPoliticas.envio.zonas, { id: 'z2', nombre: 'Santiago', precio: 450 }] } };
+    const oferta = schemaDe(inyectarMetaProducto(html, { producto: laptop, settings: dos, base: BASE, ruta: '/p/x' })).offers;
+    expect(oferta.shippingDetails).toHaveLength(2);
+  });
+
+  it('declara la política de devolución', () => {
+    const p = schemaDe(conPoliticasHtml()).offers.hasMerchantReturnPolicy;
+    expect(p.merchantReturnDays).toBe(7);
+    expect(p.applicableCountry).toBe('DO');
+    expect(p.returnPolicyCategory).toBe('https://schema.org/MerchantReturnFiniteReturnWindow');
+  });
+
+  // Un mantenimiento de laptop no se envía por zonas ni se devuelve en siete días. Declararlo
+  // sería prometer algo que no existe, y además `Service` ni siquiera admite esos campos.
+  it('un servicio no lleva ninguno de los dos', () => {
+    const oferta = schemaDe(inyectarMetaProducto(html, { producto: servicio, settings: conPoliticas, base: BASE, ruta: '/p/y' })).offers;
+    expect(oferta.shippingDetails).toBeUndefined();
+    expect(oferta.hasMerchantReturnPolicy).toBeUndefined();
+  });
+
+  it('sin el país en Ajustes no se publica ninguno de los dos', () => {
+    const sinPais = { ...conPoliticas, negocio: {} };
+    const oferta = schemaDe(inyectarMetaProducto(html, { producto: laptop, settings: sinPais, base: BASE, ruta: '/p/x' })).offers;
+    expect(oferta.shippingDetails).toBeUndefined();
+    expect(oferta.hasMerchantReturnPolicy).toBeUndefined();
+  });
+});

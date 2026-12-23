@@ -4,6 +4,7 @@ import { uploadImage } from '../../lib/uploadImage';
 import { derivarDeLogo, CAMPOS_DE_MARCA } from '../../lib/marca';
 import { normalizarColor, colorDeMarca, tintaSobre, COLOR_POR_DEFECTO } from '../../lib/color';
 import ShippingForm from './ShippingForm';
+import DevolucionesForm from './DevolucionesForm';
 import CouponsForm from './CouponsForm';
 import SellosForm from './SellosForm';
 import SuplidoresForm from './SuplidoresForm';
@@ -13,6 +14,7 @@ import { cuponesDeAjustes } from '../../lib/cupones';
 import { ajustesDeEnvio } from '../../lib/envio';
 import { diasQueLeQuedan } from '../../lib/token';
 import { datosDeNegocio, limpiarNegocio, sellosDeAjustes, limpiarSellos } from '../../lib/negocio';
+import { ajustesDeDevolucion } from '../../lib/politicas';
 import { ajustesDeImportacion, limpiarAjustesDeImportacion, MAX_MARGEN, MAX_REDONDEO, ejemploDeMargen } from '../../lib/importacion';
 import { suplidoresDeAjustes, limpiarSuplidores } from '../../lib/suplidores';
 import { ajustesDeCotizacion, limpiarAjustesDeCotizacion, MAX_NOTA, MAX_ITBIS, ITBIS_RD } from '../../lib/cotizacion';
@@ -30,6 +32,7 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
   // Las formas de pago se editan como una linea separada por comas: son tres palabras que se
   // tocan una vez al año, y no justifican una tabla con botones de agregar y quitar.
   const [negocio, setNegocio] = useState(() => { const n = datosDeNegocio(settings); return { ...n, pagos: n.pagos.join(', ') }; });
+  const [devoluciones, setDevoluciones] = useState(() => ajustesDeDevolucion(settings));
   const [cotizacion, setCotizacion] = useState(() => ajustesDeCotizacion(settings));
   const [importacion, setImportacion] = useState(() => ajustesDeImportacion(settings));
   const [suplidores, setSuplidores] = useState(() => suplidoresDeAjustes(settings));
@@ -100,13 +103,15 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
       retiroEnTienda: envio.retiroEnTienda === true,
       direccionTienda: String(envio.direccionTienda || '').trim(),
       pedidoMinimo: Math.max(0, Number(envio.pedidoMinimo) || 0),
+      diasMin: Math.max(0, Math.floor(Number(envio.diasMin) || 0)),
+      diasMax: Math.max(0, Math.floor(Number(envio.diasMax) || 0)),
     };
     if (cupones.some((c) => !String(c.codigo || '').trim())) return showToast('Cada cupón necesita un código');
     const codigos = cupones.map((c) => String(c.codigo).toUpperCase());
     if (new Set(codigos).size !== codigos.length) return showToast('Hay dos cupones con el mismo código');
     if (cupones.some((c) => !(Number(c.valor) > 0))) return showToast('Cada cupón necesita un valor mayor que cero');
     const cuponesLimpios = cupones.map((c) => ({ id: c.id, codigo: String(c.codigo).toUpperCase().trim(), tipo: c.tipo === 'monto' ? 'monto' : 'porcentaje', valor: Math.max(0, Number(c.valor) || 0), vence: c.vence || '', minimo: Math.max(0, Number(c.minimo) || 0), activo: c.activo !== false }));
-    const ok = await onSaveSettings({ negocio: limpiarNegocio(negocio), cotizacion: limpiarAjustesDeCotizacion(cotizacion), importacion: limpiarAjustesDeImportacion(importacion), suplidores: limpiarSuplidores(suplidores), sellos: limpiarSellos(sellos), cupones: cuponesLimpios, storeName: storeName.trim(), tagline: tagline.trim(), whatsapp: whatsapp.trim(), currency: currency.trim() || 'RD$', envio: envioLimpio, colorMarca: normalizarColor(colorMarca), ...(pendingLogo !== undefined ? { logo: pendingLogo || '' } : {}), ...(pendingMarca !== undefined ? { marca: pendingMarca || {} } : {}) });
+    const ok = await onSaveSettings({ negocio: limpiarNegocio(negocio), cotizacion: limpiarAjustesDeCotizacion(cotizacion), importacion: limpiarAjustesDeImportacion(importacion), suplidores: limpiarSuplidores(suplidores), sellos: limpiarSellos(sellos), cupones: cuponesLimpios, storeName: storeName.trim(), tagline: tagline.trim(), whatsapp: whatsapp.trim(), currency: currency.trim() || 'RD$', envio: envioLimpio, devoluciones: ajustesDeDevolucion({ devoluciones }), colorMarca: normalizarColor(colorMarca), ...(pendingLogo !== undefined ? { logo: pendingLogo || '' } : {}), ...(pendingMarca !== undefined ? { marca: pendingMarca || {} } : {}) });
     if (ok) { showToast('Ajustes guardados'); setPendingLogo(undefined); setPendingMarca(undefined); }
     else showToast('No se pudieron guardar los ajustes. Verifica tu sesión.');
   };
@@ -179,6 +184,7 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
       <div className="field"><label htmlFor={`${uid}-direccion`}>Dirección</label><input id={`${uid}-direccion`} type="text" placeholder="Calle, número, sector, ciudad" value={negocio.direccion} onChange={(e) => setNegocio({ ...negocio, direccion: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-horario`}>Horario de atención</label><input id={`${uid}-horario`} type="text" placeholder="Lun a Sáb · 9:00 AM a 6:00 PM" value={negocio.horario} onChange={(e) => setNegocio({ ...negocio, horario: e.target.value })} /><div className="hint">Se muestra arriba del todo, junto al teléfono.</div></div>
       <div className="field"><label htmlFor={`${uid}-cobertura`}>Cobertura de entrega</label><input id={`${uid}-cobertura`} type="text" placeholder="Entrega en todo el país" value={negocio.cobertura} onChange={(e) => setNegocio({ ...negocio, cobertura: e.target.value })} /></div>
+      <div className="field"><label htmlFor={`${uid}-pais`}>País (código de 2 letras)</label><input id={`${uid}-pais`} type="text" maxLength={2} style={{ textTransform: 'uppercase', maxWidth: 90 }} placeholder="DO" value={negocio.pais || ''} onChange={(e) => setNegocio({ ...negocio, pais: e.target.value.toUpperCase() })} /><div className="hint">Para Google, no se ve en la tienda. DO es República Dominicana, US Estados Unidos, ES España. Sin él no se pueden publicar ni el envío ni las devoluciones.</div></div>
       <div className="field"><label htmlFor={`${uid}-correo`}>Correo de contacto</label><input id={`${uid}-correo`} type="email" placeholder="ventas@tutienda.com" value={negocio.correo} onChange={(e) => setNegocio({ ...negocio, correo: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-pagos`}>Formas de pago</label><input id={`${uid}-pagos`} type="text" placeholder="Efectivo, Transferencia, Depósito bancario" value={negocio.pagos} onChange={(e) => setNegocio({ ...negocio, pagos: e.target.value })} /><div className="hint">Sepáralas con comas. Se listan en el pie.</div></div>
 
@@ -205,6 +211,8 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
 
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoCamion /></span><div><h3>Entrega y envío</h3><p>Qué le pides al cliente al finalizar el pedido y cuánto cobras por llevarlo.</p></div></div>
       <ShippingForm envio={envio} setEnvio={setEnvio} currency={currency} />
+      <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoCamion /></span><div><h3>Devoluciones</h3><p>Lo que pasa si el cliente quiere devolverlo. Se le declara a Google; en la tienda no cambia nada.</p></div></div>
+      <DevolucionesForm devoluciones={devoluciones} setDevoluciones={setDevoluciones} settings={{ ...settings, negocio }} />
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoCupon /></span><div><h3>Cupones de descuento</h3><p>Se aplican al precio de los productos, no al envío.</p></div></div>
       <CouponsForm cupones={cupones} setCupones={setCupones} currency={currency} adminToken={adminToken} />
       <button className="btn-primary full-action" onClick={handleSaveSettings}>Guardar ajustes</button>
