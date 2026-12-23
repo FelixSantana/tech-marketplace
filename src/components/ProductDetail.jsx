@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getStockQty, getProductImages, hasVariants, getVariants, getVariant, getMinPrice } from '../hooks/useCatalog';
-import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo, MAX_POR_ENCARGO } from '../lib/vitrina';
+import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo, esServicio, MAX_POR_ENCARGO } from '../lib/vitrina';
 import { rutaProducto } from '../lib/rutas';
 import { rutaCategoria } from '../lib/categorias';
 import { relacionados } from '../lib/relacionados';
@@ -42,6 +42,7 @@ export default function ProductDetail({ product, settings, productos, onAbrir, o
   const estado = estadoDeProducto(product);
   const oferta = ofertaDeProducto(product, unitPrice);
   const pocas = textoDePocas(product);
+  const servicio = esServicio(product);
   // Los otros de su categoria. La misma lista que pinta el servidor en el HTML de /p/<slug>:
   // si las dos difirieran, el visitante y el rastreador verian cosas distintas.
   const otros = relacionados(product, productos);
@@ -55,6 +56,11 @@ export default function ProductDetail({ product, settings, productos, onAbrir, o
   else if (isOut) { stockLabel = 'Agotado'; stockClass = 'out'; }
   else if (faltaElegir) { stockLabel = `Elige ${product.variantAxis ? `una opción de ${product.variantAxis}` : 'una opción'}`; stockClass = 'low'; }
   else if (stockQty <= 0) { stockLabel = 'Esta opción está agotada'; stockClass = 'out'; }
+  // Un servicio no se cuenta por unidades. El numero que lleva un mantenimiento es el que el
+  // dueño escribio para que el boton no se apagara, no lo que tiene en un almacen: "1000
+  // disponibles" debajo de "Mantenimiento de laptop" no dice nada y deja la ficha en ridiculo.
+  // Agotado si lo pone en cero, en cambio, si significa algo: es como deja de ofrecerlo.
+  else if (servicio) { stockLabel = ''; stockClass = ''; }
   else if (stockQty <= 3) { stockLabel = stockQty === 1 ? 'Queda 1 disponible' : `Quedan ${stockQty} disponibles`; stockClass = 'low'; }
   else { stockLabel = `${stockQty} disponibles`; stockClass = ''; }
 
@@ -131,7 +137,7 @@ export default function ProductDetail({ product, settings, productos, onAbrir, o
             {oferta && <span className="detail-ahorro">Ahorras {settings.currency} {(oferta.antes - oferta.ahora).toLocaleString('es-DO')}</span>}</>}
           </div>
           {pocas && <div className="detail-pocas">{pocas} en existencia</div>}
-          <div className={`detail-stock ${stockClass}`}>{stockLabel}</div>
+          {stockLabel && <div className={`detail-stock ${stockClass}`}>{stockLabel}</div>}
           {puedePedir && <div className="qty-row"><span className="qlabel">Cantidad a pedir</span><div className="qty-stepper"><button disabled={cantidad <= 1} onClick={() => setQty(Math.max(1, cantidad - 1))}>−</button><span className="qty-val">{cantidad}</span><button disabled={cantidad >= stockQty} onClick={() => setQty(Math.min(stockQty, cantidad + 1))}>+</button></div></div>}
           {puedePedir && <button className="btn-primary" onClick={() => onAddCart(product.id, cantidad, variantId)}>Agregar {cantidad} al carrito</button>}
           <button className={`btn-wa ${!puedePreguntar || !settings.whatsapp ? 'disabled' : ''}`} disabled={!puedePreguntar || !settings.whatsapp} onClick={() => onOrderWhatsApp(product, cantidad, variantId)} style={{ marginTop: 8 }} title="Pedir solo este producto por WhatsApp">
