@@ -6,6 +6,7 @@ const { negocioSchema, valeLaPenaPublicar } = require('./negocio-schema.cjs');
 
 const COMPLETO = {
   storeName: 'Repuestos La Romana',
+  currency: 'RD$',
   tagline: 'Todo para tu moto',
   whatsapp: '18095551234',
   logo: 'https://blob.example.com/logo.jpg',
@@ -15,6 +16,7 @@ const COMPLETO = {
     horario: 'Lun a Sáb · 9:00 AM a 6:00 PM',
     correo: 'ventas@repuestos.com.do',
     cobertura: 'Entrega en todo el país',
+    pais: 'DO',
     pagos: ['Efectivo', 'Transferencia'],
   },
 };
@@ -43,7 +45,20 @@ describe('negocioSchema', () => {
     expect('taxID' in s).toBe(false);
     expect('email' in s).toBe(false);
     expect('openingHours' in s).toBe(false);
-    expect(s.address.streetAddress).toBeUndefined();
+    // Sin direccion y sin pais no hay nada que decir de donde esta: antes salia una direccion
+    // vacia con el pais 'DO' escrito a mano dentro, que era de esta tienda y de ninguna otra.
+    expect('address' in s).toBe(false);
+  });
+
+  // El pais sale de Ajustes, como la moneda. Una direccion sin pais es incompleta; una
+  // direccion en el pais equivocado es falsa, y eso es lo que hacia la version de antes en
+  // cualquier tienda que no fuera dominicana.
+  it('el país sale de los ajustes y no de dentro del código', () => {
+    const espana = negocioSchema({ ...COMPLETO, negocio: { ...COMPLETO.negocio, pais: 'ES' } }, 'https://x.es');
+    expect(espana.address.addressCountry).toBe('ES');
+    const sinPais = negocioSchema({ ...COMPLETO, negocio: { ...COMPLETO.negocio, pais: '' } }, 'https://x.do');
+    expect(sinPais.address.streetAddress).toBe('Av. Duarte 10, La Romana');
+    expect('addressCountry' in sinPais.address).toBe(false);
   });
 
   it('descarta un logo incrustado, que no es una URL que Google pueda pedir', () => {
@@ -100,5 +115,37 @@ describe('el RNC de relleno', () => {
   it('pero uno de verdad sí', () => {
     const s = negocioSchema(COMPLETO, 'https://x.do');
     expect(s.taxID).toBe('1-31-12345-6');
+  });
+});
+
+// Entre cuanto y cuanto se compra aqui. Google lo pide de una empresa local, y aqui no se
+// inventa: sale de los precios que el catalogo tiene publicados de verdad.
+describe('el rango de precios', () => {
+  const con = (productos) => negocioSchema(COMPLETO, 'https://x.do', productos);
+
+  it('va del mas barato al mas caro', () => {
+    expect(con([{ price: 1200 }, { price: 95000 }, { price: 5500 }]).priceRange).toBe('RD$ 1,200 - RD$ 95,000');
+  });
+
+  it('mira dentro de las variantes, que es donde esta el precio de verdad', () => {
+    const r = con([{ price: 0, variants: [{ price: 18000 }, { price: 22000 }] }, { price: 500 }]);
+    expect(r.priceRange).toBe('RD$ 500 - RD$ 22,000');
+  });
+
+  // Un producto "a consultar" vale 0 en los datos. Contarlo diria que la tienda empieza en
+  // cero, que es justo lo que no significa.
+  it('lo que no tiene precio puesto no cuenta', () => {
+    expect(con([{ price: 0 }, { price: 3000 }]).priceRange).toBe('RD$ 3,000');
+    expect('priceRange' in con([{ price: 0 }, { price: 0 }])).toBe(false);
+  });
+
+  it('sin productos no se declara', () => {
+    expect('priceRange' in con([])).toBe(false);
+    expect('priceRange' in negocioSchema(COMPLETO, 'https://x.do')).toBe(false);
+  });
+
+  it('usa la moneda de la tienda, no una escrita a mano', () => {
+    const enDolares = negocioSchema({ ...COMPLETO, currency: 'US$' }, 'https://x.do', [{ price: 99 }]);
+    expect(enDolares.priceRange).toBe('US$ 99');
   });
 });

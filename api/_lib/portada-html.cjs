@@ -265,7 +265,7 @@ function inyectarPortada(html, { catalog, base, categoria = '' }) {
     // lateral de una busqueda local, y se inyectaba desde el navegador hasta que `/` paso por
     // una funcion. Solo en la portada: en una categoria el tema es la categoria, y repetir el
     // negocio en cada una de las doce diluye en vez de sumar.
-    !categoria && valeLaPenaPublicar(settings) ? bloqueLd(negocioSchema(settings, base)) : '',
+    !categoria && valeLaPenaPublicar(settings) ? bloqueLd(negocioSchema(settings, base, (catalog && catalog.products) || [])) : '',
     categoria ? bloqueLd(migaDeCategoria(categoria, base)) : '',
   ].filter(Boolean).join('\n    ');
 

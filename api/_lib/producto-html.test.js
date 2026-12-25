@@ -200,7 +200,37 @@ describe('inyectarMetaProducto', () => {
   });
 
   it('un servicio dice quien lo presta, que es lo que un Product no lleva', () => {
-    expect(schemaDe(servicioHtml).provider).toEqual({ '@type': 'Store', name: 'Synaptic Tech', url: `${BASE}/` });
+    const p = schemaDe(servicioHtml).provider;
+    expect(p['@type']).toBe('Store');
+    expect(p.name).toBe('Synaptic Tech');
+    expect(p.url).toBe(`${BASE}/`);
+    // Va DENTRO de otro bloque que ya trae el contexto; repetirlo lo invalida.
+    expect('@context' in p).toBe(false);
+  });
+
+  // Google lee el provider como una empresa local y pedia la direccion, el telefono y la
+  // imagen. La tienda YA los tiene en Ajustes: se estaban callando porque este bloque se
+  // escribia aparte en vez de reutilizar el que la portada publica de si misma.
+  it('el proveedor lleva lo que la tienda tenga puesto, no solo el nombre', () => {
+    const completos = {
+      ...settings,
+      whatsapp: '18095551234',
+      logo: 'https://blob.example.com/logo.jpg',
+      negocio: { direccion: 'Calle Villa Bendición #2', pais: 'DO', horario: 'Lun a Sáb', correo: 'a@b.do' },
+    };
+    const p = schemaDe(inyectarMetaProducto(html, { producto: servicio, settings: completos, base: BASE, ruta: '/p/x' })).provider;
+    expect(p.telephone).toBe('+18095551234');
+    expect(p.image).toBe('https://blob.example.com/logo.jpg');
+    expect(p.address).toEqual({ '@type': 'PostalAddress', streetAddress: 'Calle Villa Bendición #2', addressCountry: 'DO' });
+    expect(p.openingHours).toBe('Lun a Sáb');
+  });
+
+  // Y lo que la tienda no tiene puesto sigue sin publicarse: la regla no cambia por reutilizar.
+  it('el proveedor no se rellena con lo que no hay', () => {
+    const p = schemaDe(servicioHtml).provider;
+    expect('telephone' in p).toBe(false);
+    expect('address' in p).toBe(false);
+    expect('taxID' in p).toBe(false);
   });
 
   it('un servicio no declara existencias ni condicion: no significan nada', () => {

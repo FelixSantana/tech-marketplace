@@ -19,6 +19,7 @@
 // afirmaciones falsas sobre la identidad de un negocio, y ademas Google penaliza los datos
 // estructurados que no se corresponden con lo que se ve en la pagina.
 const { nombreDeTienda } = require('./tienda.cjs');
+const { paisIso } = require('./politicas.cjs');
 
 const COBERTURA_POR_DEFECTO = 'Entrega en todo el país';
 const PAGOS_POR_DEFECTO = ['Efectivo', 'Transferencia', 'Depósito bancario'];
@@ -54,10 +55,33 @@ const esRncDeVerdad = (rnc) => /[1-9]/.test(String(rnc || '').replace(/\D/g, '')
 
 // "Lun a Sáb - 09:00 am a 06:00 pm" es texto libre que escribe el dueño: no se puede convertir a
 // openingHoursSpecification sin adivinar. Se publica tal cual en openingHours, que admite texto.
-function negocioSchema(settings, origen) {
+// Entre cuanto y cuanto se compra aqui. Google lo pide de una empresa local y acepta tanto los
+// signos de dolar como una horquilla de verdad; esta es de verdad, porque sale de los precios
+// publicados. No se inventa ni se redondea a "$$": si el catalogo va de 150 a 95,000, eso es.
+//
+// Lo que no tiene precio puesto no cuenta: un producto "a consultar" vale 0 en los datos, y
+// meterlo haria que la tienda dijera que empieza en cero.
+function rangoDePrecios(productos, moneda) {
+  const precios = [];
+  for (const p of (Array.isArray(productos) ? productos : [])) {
+    const lista = (p.variants || []).length
+      ? p.variants.map((v) => Number(v.price) || 0)
+      : [Number(p.price) || 0];
+    for (const v of lista) if (v > 0) precios.push(v);
+  }
+  if (!precios.length) return '';
+  const min = Math.min(...precios);
+  const max = Math.max(...precios);
+  const escribir = (v) => `${moneda}${v.toLocaleString('es-DO')}`;
+  return min === max ? escribir(min) : `${escribir(min)} - ${escribir(max)}`;
+}
+
+function negocioSchema(settings, origen, productos) {
   const s = settings || {};
   const n = datosDeNegocio(s);
+  const rango = rangoDePrecios(productos, String(s.currency || '').trim() ? `${String(s.currency).trim()} ` : '');
   const telefono = String(s.whatsapp || '').replace(/\D/g, '');
+  const pais = paisIso(s);
 
   return {
     '@context': 'https://schema.org',
@@ -70,10 +94,21 @@ function negocioSchema(settings, origen) {
     ...(n.correo ? { email: n.correo } : {}),
     ...(n.horario ? { openingHours: n.horario } : {}),
     ...(n.pagos && n.pagos.length ? { paymentAccepted: n.pagos.join(', ') } : {}),
-    ...(n.direccion
-      ? { address: { '@type': 'PostalAddress', streetAddress: n.direccion, addressCountry: 'DO' } }
-      : { address: { '@type': 'PostalAddress', addressCountry: 'DO' } }),
+    // El país salía escrito a mano como 'DO': correcto en esta tienda y en ninguna otra, igual
+    // que pasaba con 'DOP' en la ficha de producto. Ahora sale de Ajustes, y si el dueño no lo
+    // ha puesto no se declara: una dirección sin país es incompleta, pero una dirección en el
+    // país equivocado es falsa.
+    ...(n.direccion || pais
+      ? {
+        address: {
+          '@type': 'PostalAddress',
+          ...(n.direccion ? { streetAddress: n.direccion } : {}),
+          ...(pais ? { addressCountry: pais } : {}),
+        },
+      }
+      : {}),
     ...(n.cobertura ? { areaServed: n.cobertura } : {}),
+    ...(rango ? { priceRange: rango } : {}),
     // El RNC es el identificador fiscal del negocio. taxID es el campo que le corresponde.
     ...(esRncDeVerdad(n.rnc) ? { taxID: n.rnc } : {}),
   };
@@ -85,4 +120,4 @@ function valeLaPenaPublicar(settings) {
   return !!(String(s.storeName || '').trim() && (s.whatsapp || n.direccion || n.horario || n.correo));
 }
 
-module.exports = { negocioSchema, valeLaPenaPublicar };
+module.exports = { negocioSchema, valeLaPenaPublicar, rangoDePrecios };
