@@ -591,3 +591,22 @@
 .dias-entrega{display:flex;align-items:center;gap:8px}
 .dias-entrega input{max-width:88px}
 .dias-entrega span{color:var(--text-muted)}
+
+/* La lista de marcas propuestas. La caja crece hacia abajo, asi que el bloque de texto manda
+   y el boton se queda arriba a la derecha. */
+.marcas-box{align-items:flex-start}
+.marcas-box>div:first-child{flex:1 1 260px;min-width:0}
+.marcas-lista{margin-top:10px;max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}
+.marca-fila{display:flex;align-items:center;gap:9px;padding:5px 9px;font-size:11px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.marca-fila:last-child{border-bottom:0}
+.marca-fila input{margin:0;flex-shrink:0}
+.marca-valor{font-weight:700;color:var(--text);flex:0 0 88px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marca-nombre{color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marcas-lista.sin-marca .marca-nombre{flex:1}
+.marcas-lista .hint{margin:8px 9px}
+/* El enlace hereda el tamaño del bloque y salia enorme al lado de una lista de 11px; y sin
+   margen se pegaba al borde de la lista, que ya tiene su propio marco. */
+.marcas-box .link-btn{display:inline-block;margin-top:9px;font-size:11px}
+/* .btn-secondary nace con width:100% —el mismo tropiezo de siempre—, y al envolverse en una
+   caja alta se comia la fila entera. Se queda arriba y del tamaño que pide su texto. */
+.marcas-box>button{align-self:flex-start;flex:0 0 auto;width:auto;min-width:112px;margin-top:0}
