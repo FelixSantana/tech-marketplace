@@ -18,6 +18,14 @@ const { tituloDeProducto } = require('./titulos.cjs');
 const { rutaCategoria } = require('./categorias.cjs');
 const { monedaIso } = require('./moneda.cjs');
 const { envioSchema, devolucionSchema } = require('./politicas.cjs');
+const { negocioSchema } = require('./negocio-schema.cjs');
+
+// La tienda que presta el servicio. Es el mismo Store que la portada publica de si misma: una
+// sola fuente para "quien somos", en vez de un resumen a medias escrito aparte.
+function proveedorDeServicio(settings, base, productos) {
+  const { '@context': _fuera, ...tienda } = negocioSchema(settings, `${base}/`, productos);
+  return tienda;
+}
 const { condicionDe, estadoDe, ofertaDe, TEXTO_SIN_PRECIO, precioAConsultar, esPorEncargo, plazoDeEncargo, esServicio } = require('./vitrina.cjs');
 const { identificadoresSchema } = require('./identificadores.cjs');
 const { relacionados } = require('./relacionados.cjs');
@@ -191,7 +199,18 @@ function inyectarMetaProducto(html, { producto, settings, base, ruta, productos 
       ...comun,
       '@type': 'Service',
       ...(producto.category ? { serviceType: producto.category } : {}),
-      provider: { '@type': 'Store', name: nombreDeTienda(settings), url: `${base}/` },
+      // QUIEN lo presta, con todo lo que la tienda tiene puesto, no solo el nombre.
+      //
+      // Antes era `{ name, url }` y nada mas. Google lee este bloque como una empresa local y
+      // pedia la direccion, el telefono y la imagen, que la tienda YA tiene guardados en
+      // Ajustes: se estaban callando por no reutilizar lo que negocio-schema.cjs ya construye
+      // para la portada. Dos sitios diciendo quien es la tienda, y uno de los dos a medias.
+      //
+      // Importa mas de lo que parece en esta tienda: la devolucion se declara "en tienda", asi
+      // que decir donde esta esa tienda es parte de la promesa.
+      //
+      // El @context se quita porque este bloque va DENTRO de otro que ya lo lleva.
+      provider: proveedorDeServicio(settings, base, productos),
       ...(oferta ? { offers: oferta } : {}),
     }
     : {
