@@ -10,6 +10,7 @@ import GarantiasPanel from './GarantiasPanel';
 import PrintCatalog from './PrintCatalog';
 import MigrateImages from './MigrateImages';
 import MarcasSugeridas from './MarcasSugeridas';
+import RepasoRapido from './RepasoRapido';
 import MetricsPanel from './MetricsPanel';
 import BarreraDeError from '../BarreraDeError';
 import { mergeProductEdit } from '../../lib/catalogMerge';
@@ -88,6 +89,7 @@ export default function AdminPanel({ products, reservas, categories, setCategori
             </div>
             <MigrateImages products={products} settings={settings} saveCatalog={saveCatalog} adminToken={adminToken} showToast={showToast} />
             <MarcasSugeridas products={products} saveCatalog={saveCatalog} adminToken={adminToken} showToast={showToast} />
+            <RepasoRapido products={products} saveCatalog={saveCatalog} adminToken={adminToken} showToast={showToast} />
             <ProductList products={products} reservas={reservas} settings={settings} onEdit={(id) => { setEditingId(id); setTab('agregar'); }} onDelete={handleDeleteProduct} />
           </>
         )}

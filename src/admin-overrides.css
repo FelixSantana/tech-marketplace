@@ -610,3 +610,30 @@
 /* .btn-secondary nace con width:100% —el mismo tropiezo de siempre—, y al envolverse en una
    caja alta se comia la fila entera. Se queda arriba y del tamaño que pide su texto. */
 .marcas-box>button{align-self:flex-start;flex:0 0 auto;width:auto;min-width:112px;margin-top:0}
+
+/* El repaso de fichas a medias. Cada fila es una rejilla de tres columnas fijas —nombre,
+   estado, descripcion— y no un flex: con flex, a un producto al que solo le faltaba el estado
+   le quedaba un hueco enorme a la derecha y la lista se leia rota. En rejilla las columnas se
+   alinean aunque a cada producto le falte una cosa distinta, y donde ya hay dato va un visto
+   tenue en vez de un vacio. */
+.repaso-box{align-items:flex-start}
+.repaso-box>div:first-child{flex:1 1 340px;min-width:0}
+.repaso-lista{margin-top:11px;max-height:430px;overflow:auto;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}
+.repaso-fila{display:grid;grid-template-columns:1fr 132px 1.3fr;align-items:center;gap:9px;padding:8px 9px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.repaso-fila:last-child{border-bottom:0}
+.repaso-nombre{font-size:11px;color:var(--text);line-height:1.35;overflow-wrap:anywhere}
+.repaso-nombre em{color:var(--text-muted);font-style:normal}
+.repaso-estado{height:33px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);color:var(--text);font:inherit;font-size:11.5px;padding:0 7px;min-width:0}
+.repaso-desc{border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);color:var(--text);font:inherit;font-size:11.5px;padding:7px 8px;resize:vertical;min-width:0}
+.repaso-ya{font-size:11px;color:var(--text-muted);opacity:.65;text-align:center}
+/* .btn-secondary y .btn-primary nacen con width:100%: en una columna estrecha se comian la
+   fila. Y el primario deshabilitado seguia pintado de morado, como si se pudiera pulsar. */
+.repaso-acciones{display:flex;flex-direction:column;gap:7px;flex:0 0 auto;align-self:flex-start}
+.repaso-acciones button{width:auto;min-width:124px;margin:0}
+.repaso-acciones button:disabled{opacity:.45;pointer-events:none}
+@media(max-width:760px){
+  .repaso-fila{grid-template-columns:1fr 132px}
+  .repaso-nombre{grid-column:1/-1}
+  .repaso-desc{grid-column:1/-1}
+  .repaso-ya{text-align:left}
+}
