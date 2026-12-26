@@ -28,7 +28,12 @@ describe('negocioSchema', () => {
     expect(s.name).toBe('Repuestos La Romana');
     expect(s.telephone).toBe('+18095551234');
     expect(s.email).toBe('ventas@repuestos.com.do');
-    expect(s.openingHours).toBe('Lun a Sáb · 9:00 AM a 6:00 PM');
+    // El horario ya no se copia tal cual: se interpreta. Ver horario.js.
+    expect(s.openingHoursSpecification).toEqual({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      opens: '09:00', closes: '18:00',
+    });
     expect(s.taxID).toBe('1-31-12345-6');
     expect(s.address.streetAddress).toBe('Av. Duarte 10, La Romana');
     expect(s.address.addressCountry).toBe('DO');
@@ -44,7 +49,7 @@ describe('negocioSchema', () => {
     expect(s.name).toBe('Tienda');
     expect('taxID' in s).toBe(false);
     expect('email' in s).toBe(false);
-    expect('openingHours' in s).toBe(false);
+    expect('openingHoursSpecification' in s).toBe(false);
     // Sin direccion y sin pais no hay nada que decir de donde esta: antes salia una direccion
     // vacia con el pais 'DO' escrito a mano dentro, que era de esta tienda y de ninguna otra.
     expect('address' in s).toBe(false);

@@ -216,13 +216,20 @@ describe('inyectarMetaProducto', () => {
       ...settings,
       whatsapp: '18095551234',
       logo: 'https://blob.example.com/logo.jpg',
-      negocio: { direccion: 'Calle Villa Bendición #2', pais: 'DO', horario: 'Lun a Sáb', correo: 'a@b.do' },
+      negocio: { direccion: 'Calle Villa Bendición #2', ciudad: 'Santo Domingo Este', codigoPostal: '11501', pais: 'DO', horario: 'Lun a Sáb 9:00 am a 6:00 pm', correo: 'a@b.do' },
     };
     const p = schemaDe(inyectarMetaProducto(html, { producto: servicio, settings: completos, base: BASE, ruta: '/p/x' })).provider;
     expect(p.telephone).toBe('+18095551234');
     expect(p.image).toBe('https://blob.example.com/logo.jpg');
-    expect(p.address).toEqual({ '@type': 'PostalAddress', streetAddress: 'Calle Villa Bendición #2', addressCountry: 'DO' });
-    expect(p.openingHours).toBe('Lun a Sáb');
+    expect(p.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: 'Calle Villa Bendición #2',
+      addressLocality: 'Santo Domingo Este',
+      postalCode: '11501',
+      addressCountry: 'DO',
+    });
+    expect(p.openingHoursSpecification.opens).toBe('09:00');
+    expect(p.openingHoursSpecification.closes).toBe('18:00');
   });
 
   // Y lo que la tienda no tiene puesto sigue sin publicarse: la regla no cambia por reutilizar.
