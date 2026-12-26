@@ -1,5 +1,6 @@
 import { datosDeNegocio } from '../lib/negocio';
 import { nombreDeTienda } from '../lib/tienda';
+import { textoDeDevolucion } from '../lib/politicas';
 
 // El pie. Es la parte mas aburrida de la tienda y la que mas separa "tienda real"
 // de "catalogo de alguien": RNC, direccion, horario, como se paga y que cubre la
@@ -7,6 +8,7 @@ import { nombreDeTienda } from '../lib/tienda';
 //
 // Cada dato vacio se calla: mejor un pie corto y cierto que uno lleno e inventado.
 export default function StoreFooter({ settings, onCotizar }) {
+  const devolucion = textoDeDevolucion(settings);
   const negocio = datosDeNegocio(settings);
   const nombre = nombreDeTienda(settings);
   const hayUbicacion = negocio.direccion || negocio.horario || negocio.cobertura;
@@ -38,6 +40,9 @@ export default function StoreFooter({ settings, onCotizar }) {
         <div className="pie-col">
           <strong>Garantía y devoluciones</strong>
           <p className="pie-linea">La garantía de cada equipo aparece en su ficha, junto al precio.</p>
+          {/* La devolucion sale de Ajustes, igual que el bloque que lee Google: si alguna vez
+              dejan de coincidir es que alguien escribio una de las dos a mano. */}
+          {devolucion && <p className="pie-linea pie-devolucion"><strong>{devolucion.resumen}</strong>{devolucion.detalle ? ` ${devolucion.detalle}` : ''}</p>}
           <p className="pie-linea">Para reclamar, escríbenos por WhatsApp con tu número de pedido.</p>
         </div>
 

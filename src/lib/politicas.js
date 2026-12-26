@@ -39,3 +39,29 @@ export function faltaParaPublicar(settings) {
   if (d.acepta && !d.dias) return 'Di en cuántos días aceptas la devolución. Sin el plazo no se publica.';
   return '';
 }
+
+// LA POLITICA DE DEVOLUCION, ESCRITA PARA QUE LA LEA UNA PERSONA.
+//
+// Se le estaba declarando a Google —30 dias, gratis, en tienda— y no aparecia en ningun sitio
+// de la tienda. El apartado del pie se llamaba "Garantia y devoluciones" y solo hablaba de
+// garantia. Eso es un problema de dos caras: Google pide que los datos estructurados
+// coincidan con lo que se ve en la pagina, y, mas importante, el cliente que duda si puede
+// devolver algo no encuentra la respuesta y no compra.
+//
+// Sale de los mismos ajustes que el schema y de ninguna otra parte: una frase escrita a mano
+// aqui se desincronizaria del dato el dia que el dueño cambie el plazo.
+export function textoDeDevolucion(settings) {
+  const d = ajustesDeDevolucion(settings);
+  if (!d.configurado) return null;
+  if (!d.acepta) return { resumen: 'No se aceptan devoluciones.', detalle: '' };
+  if (!d.dias) return null;   // acepta pero sin plazo: no hay nada firme que prometer
+
+  const dias = `${d.dias} ${d.dias === 1 ? 'día' : 'días'}`;
+  const gratis = d.quienPaga === 'tienda';
+  const detalle = d.donde === 'tienda'
+    ? (gratis ? 'La devolución se hace en la tienda y no te cuesta nada.'
+      : 'La devolución se hace en la tienda y el envío corre por tu cuenta.')
+    : (gratis ? 'La devolución se hace por correo y nosotros pagamos el envío.'
+      : 'La devolución se hace por correo y el envío corre por tu cuenta.');
+  return { resumen: `Devoluciones hasta ${dias} después de la compra.`, detalle };
+}
