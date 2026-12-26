@@ -586,6 +586,8 @@
    su propio dígito de control. No es un error que impida guardar —se guarda igual—, es un
    aviso de que ese número no va a salir publicado. */
 .hint-aviso{color:var(--danger);font-weight:600}
+/* La contraparte del aviso rojo: lo que si se entendio. Verde apagado, no celebratorio. */
+.hint-ok{color:var(--accent-2);font-weight:600}
 
 /* Los dos numeros del plazo de entrega, uno al lado del otro con la "a" en medio. */
 .dias-entrega{display:flex;align-items:center;gap:8px}

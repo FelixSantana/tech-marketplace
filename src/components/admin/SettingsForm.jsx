@@ -3,6 +3,7 @@ import { compressImage } from '../../lib/utils';
 import { uploadImage } from '../../lib/uploadImage';
 import { derivarDeLogo, CAMPOS_DE_MARCA } from '../../lib/marca';
 import { normalizarColor, colorDeMarca, tintaSobre, COLOR_POR_DEFECTO } from '../../lib/color';
+import { resumenDeHorario } from '../../lib/horario';
 import ShippingForm from './ShippingForm';
 import DevolucionesForm from './DevolucionesForm';
 import CouponsForm from './CouponsForm';
@@ -182,9 +183,17 @@ export default function SettingsForm({ settings, onSaveSettings, authRequest, ad
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoLocal /></span><div><h3>Datos del negocio</h3><p>Se muestran en la barra superior y en el pie. Lo que dejes vacío no se publica.</p></div></div>
       <div className="field"><label htmlFor={`${uid}-rnc`}>RNC</label><input id={`${uid}-rnc`} type="text" placeholder="1-31-12345-6" value={negocio.rnc} onChange={(e) => setNegocio({ ...negocio, rnc: e.target.value })} /><div className="hint">Aparece en el pie. Déjalo vacío si aún no tienes o si prefieres no publicarlo.</div></div>
       <div className="field"><label htmlFor={`${uid}-direccion`}>Dirección</label><input id={`${uid}-direccion`} type="text" placeholder="Calle, número, sector, ciudad" value={negocio.direccion} onChange={(e) => setNegocio({ ...negocio, direccion: e.target.value })} /></div>
-      <div className="field"><label htmlFor={`${uid}-horario`}>Horario de atención</label><input id={`${uid}-horario`} type="text" placeholder="Lun a Sáb · 9:00 AM a 6:00 PM" value={negocio.horario} onChange={(e) => setNegocio({ ...negocio, horario: e.target.value })} /><div className="hint">Se muestra arriba del todo, junto al teléfono.</div></div>
-      <div className="field"><label htmlFor={`${uid}-cobertura`}>Cobertura de entrega</label><input id={`${uid}-cobertura`} type="text" placeholder="Entrega en todo el país" value={negocio.cobertura} onChange={(e) => setNegocio({ ...negocio, cobertura: e.target.value })} /></div>
+      <div className="field"><label htmlFor={`${uid}-ciudad`}>Ciudad o municipio</label><input id={`${uid}-ciudad`} type="text" placeholder="Santo Domingo Este" value={negocio.ciudad || ''} onChange={(e) => setNegocio({ ...negocio, ciudad: e.target.value })} /><div className="hint">Para Google. Es lo que hace que la tienda salga en «cerca de mí».</div></div>
+      <div className="field"><label htmlFor={`${uid}-cp`}>Código postal</label><input id={`${uid}-cp`} type="text" maxLength={20} style={{ maxWidth: 140 }} placeholder="11501" value={negocio.codigoPostal || ''} onChange={(e) => setNegocio({ ...negocio, codigoPostal: e.target.value })} /><div className="hint">Para Google. Si no lo sabes, déjalo vacío: no se publica nada inventado.</div></div>
       <div className="field"><label htmlFor={`${uid}-pais`}>País (código de 2 letras)</label><input id={`${uid}-pais`} type="text" maxLength={2} style={{ textTransform: 'uppercase', maxWidth: 90 }} placeholder="DO" value={negocio.pais || ''} onChange={(e) => setNegocio({ ...negocio, pais: e.target.value.toUpperCase() })} /><div className="hint">Para Google, no se ve en la tienda. DO es República Dominicana, US Estados Unidos, ES España. Sin él no se pueden publicar ni el envío ni las devoluciones.</div></div>
+      <div className="field"><label htmlFor={`${uid}-horario`}>Horario de atención</label><input id={`${uid}-horario`} type="text" placeholder="Lun a Sáb · 9:00 AM a 6:00 PM" value={negocio.horario} onChange={(e) => setNegocio({ ...negocio, horario: e.target.value })} /><div className="hint">Se muestra arriba del todo, junto al teléfono.</div>{(() => {
+        const leido = resumenDeHorario(negocio.horario);
+        if (!String(negocio.horario || '').trim()) return null;
+        return leido
+          ? <div className="hint hint-ok">Google leerá: {leido}</div>
+          : <div className="hint hint-aviso">Esto no se le puede declarar a Google tal como está. Escríbelo como «Lun a Sáb 9:00 am a 6:00 pm» y aquí te digo qué entendió.</div>;
+      })()}</div>
+      <div className="field"><label htmlFor={`${uid}-cobertura`}>Cobertura de entrega</label><input id={`${uid}-cobertura`} type="text" placeholder="Entrega en todo el país" value={negocio.cobertura} onChange={(e) => setNegocio({ ...negocio, cobertura: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-correo`}>Correo de contacto</label><input id={`${uid}-correo`} type="email" placeholder="ventas@tutienda.com" value={negocio.correo} onChange={(e) => setNegocio({ ...negocio, correo: e.target.value })} /></div>
       <div className="field"><label htmlFor={`${uid}-pagos`}>Formas de pago</label><input id={`${uid}-pagos`} type="text" placeholder="Efectivo, Transferencia, Depósito bancario" value={negocio.pagos} onChange={(e) => setNegocio({ ...negocio, pagos: e.target.value })} /><div className="hint">Sepáralas con comas. Se listan en el pie.</div></div>
 

@@ -20,6 +20,7 @@
 // estructurados que no se corresponden con lo que se ve en la pagina.
 const { nombreDeTienda } = require('./tienda.cjs');
 const { paisIso } = require('./politicas.cjs');
+const { horarioSchema } = require('./horario.cjs');
 
 const COBERTURA_POR_DEFECTO = 'Entrega en todo el país';
 const PAGOS_POR_DEFECTO = ['Efectivo', 'Transferencia', 'Depósito bancario'];
@@ -37,6 +38,8 @@ function datosDeNegocio(settings) {
     horario: texto(n.horario, 80),
     cobertura: n.cobertura === undefined ? COBERTURA_POR_DEFECTO : texto(n.cobertura, 80),
     correo: texto(n.correo, 120),
+    ciudad: texto(n.ciudad, 80),
+    codigoPostal: texto(n.codigoPostal, 20),
     pais: texto(n.pais, 2).toUpperCase(),
     pagos: pagos || (n.pagos === undefined ? PAGOS_POR_DEFECTO.slice() : []),
   };
@@ -53,8 +56,6 @@ function datosDeNegocio(settings) {
 // decide qué pone. Aquí se le está declarando a un tercero.)
 const esRncDeVerdad = (rnc) => /[1-9]/.test(String(rnc || '').replace(/\D/g, ''));
 
-// "Lun a Sáb - 09:00 am a 06:00 pm" es texto libre que escribe el dueño: no se puede convertir a
-// openingHoursSpecification sin adivinar. Se publica tal cual en openingHours, que admite texto.
 // Entre cuanto y cuanto se compra aqui. Google lo pide de una empresa local y acepta tanto los
 // signos de dolar como una horquilla de verdad; esta es de verdad, porque sale de los precios
 // publicados. No se inventa ni se redondea a "$$": si el catalogo va de 150 a 95,000, eso es.
@@ -82,6 +83,7 @@ function negocioSchema(settings, origen, productos) {
   const rango = rangoDePrecios(productos, String(s.currency || '').trim() ? `${String(s.currency).trim()} ` : '');
   const telefono = String(s.whatsapp || '').replace(/\D/g, '');
   const pais = paisIso(s);
+  const horario = horarioSchema(n.horario);
 
   return {
     '@context': 'https://schema.org',
@@ -92,17 +94,26 @@ function negocioSchema(settings, origen, productos) {
     ...(s.logo && /^https?:\/\//.test(s.logo) ? { image: s.logo, logo: s.logo } : {}),
     ...(telefono ? { telephone: `+${telefono}` } : {}),
     ...(n.correo ? { email: n.correo } : {}),
-    ...(n.horario ? { openingHours: n.horario } : {}),
+    // El horario se declaraba tal cual lo escribio el dueño: "Lun a Sáb - 09:00 am a 06:00 pm"
+    // dentro de openingHours, que espera "Mo-Sa 09:00-18:00". Era un campo estructurado lleno
+    // de texto que ningun buscador lee. Ahora se interpreta (ver horario.cjs) y, si no se
+    // entiende sin suponer, no se declara nada: el horario se sigue viendo tal cual en el pie
+    // de la tienda, que es donde lo lee una persona.
+    ...(horario ? { openingHoursSpecification: horario } : {}),
     ...(n.pagos && n.pagos.length ? { paymentAccepted: n.pagos.join(', ') } : {}),
     // El país salía escrito a mano como 'DO': correcto en esta tienda y en ninguna otra, igual
     // que pasaba con 'DOP' en la ficha de producto. Ahora sale de Ajustes, y si el dueño no lo
     // ha puesto no se declara: una dirección sin país es incompleta, pero una dirección en el
     // país equivocado es falsa.
-    ...(n.direccion || pais
+    ...(n.direccion || n.ciudad || n.codigoPostal || pais
       ? {
         address: {
           '@type': 'PostalAddress',
           ...(n.direccion ? { streetAddress: n.direccion } : {}),
+          // Google pide la ciudad y el codigo postal de una empresa local. Los pone el dueño
+          // en Ajustes: no se deducen de la calle ni del pais.
+          ...(n.ciudad ? { addressLocality: n.ciudad } : {}),
+          ...(n.codigoPostal ? { postalCode: n.codigoPostal } : {}),
           ...(pais ? { addressCountry: pais } : {}),
         },
       }
