@@ -51,7 +51,7 @@ export default function ProductGrid({ products, allProducts, settings, activeCat
           </select>
         </label>
       </div>
-      <div className="grid">{list.map((p) => <ProductCard key={p.id} product={p} settings={settings} onOpenDetail={onOpenDetail} onAddCart={onAddCart} onOrderWhatsApp={onOrderWhatsApp} />)}</div>
+      <div className="grid">{list.map((p, i) => <ProductCard key={p.id} product={p} posicion={i} settings={settings} onOpenDetail={onOpenDetail} onAddCart={onAddCart} onOrderWhatsApp={onOrderWhatsApp} />)}</div>
     </>
   );
 }

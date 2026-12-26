@@ -5,6 +5,7 @@ import { rutaProducto } from '../lib/rutas';
 import { rutaCategoria } from '../lib/categorias';
 import { relacionados } from '../lib/relacionados';
 import { useCerrarConEscape } from '../hooks/useCerrarConEscape';
+import { textoDeDevolucion } from '../lib/politicas';
 
 const variantStock = (v) => Math.max(0, Math.floor(Number(v?.stockQty) || 0));
 
@@ -43,6 +44,7 @@ export default function ProductDetail({ product, settings, productos, onAbrir, o
   const oferta = ofertaDeProducto(product, unitPrice);
   const pocas = textoDePocas(product);
   const servicio = esServicio(product);
+  const devolucion = textoDeDevolucion(settings);
   // Los otros de su categoria. La misma lista que pinta el servidor en el HTML de /p/<slug>:
   // si las dos difirieran, el visitante y el rastreador verian cosas distintas.
   const otros = relacionados(product, productos);
@@ -144,6 +146,11 @@ export default function ProductDetail({ product, settings, productos, onAbrir, o
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.39 1.26 4.81L2 22l5.42-1.42a9.87 9.87 0 0 0 4.62 1.18h.01c5.46 0 9.9-4.45 9.9-9.91C21.96 6.45 17.5 2 12.04 2Zm5.8 14.06c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.11.11-1.79-.11-.41-.13-.94-.3-1.61-.6-2.84-1.23-4.69-4.1-4.83-4.29-.14-.19-1.15-1.53-1.15-2.92s.72-2.07.98-2.35c.24-.27.53-.34.71-.34.18 0 .35 0 .5.01.17.01.38-.06.6.45.24.57.8 1.96.87 2.1.07.14.11.31.02.5-.09.19-.14.31-.28.47-.14.16-.29.36-.41.48-.14.14-.29.28-.12.56.14.28.75 1.24 1.62 2 1.11.99 2.05 1.3 2.33 1.44.28.14.44.12.6-.07.17-.19.71-.83.9-1.11.19-.28.38-.24.63-.14.26.09 1.64.77 1.92.91.28.14.47.21.53.33.07.12.07.68-.17 1.36Z" /></svg>
             {isOut ? 'Agotado' : faltaElegir ? 'Elige una opción' : !settings.whatsapp ? 'Configura tu WhatsApp' : sinPrecio ? 'Preguntar precio por WhatsApp' : 'Registrar y pedir por WhatsApp'}
           </button>
+          {/* Lo mismo que se le declara a Google en esta ficha, dicho para quien compra, y
+              puesto DESPUES del boton: ahi es donde quita el miedo a pulsar. Entre la garantia
+              y el precio solo empujaba el precio hacia abajo. No va en un servicio, igual que
+              no va en su schema: un mantenimiento no se devuelve. */}
+          {!servicio && devolucion && <div className="detail-devolucion"><strong>{devolucion.resumen}</strong>{devolucion.detalle ? ` ${devolucion.detalle}` : ''}</div>}
           {puedePedir && settings.whatsapp && <div className="detail-total">Total: {settings.currency} {(unitPrice * cantidad).toLocaleString('es-DO')}</div>}
           {/* Enlaces de verdad: con el boton derecho se abren en otra pestaña y el rastreador
               los sigue. Con la pulsacion normal se cambia de ficha sin recargar. */}
