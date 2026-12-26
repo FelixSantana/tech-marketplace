@@ -3,7 +3,16 @@ import { rutaProducto } from '../lib/rutas';
 import { estadoDeProducto, ofertaDeProducto, textoDePocas, precioAConsultar, TEXTO_SIN_PRECIO, esPorEncargo, plazoDeEncargo } from '../lib/vitrina';
 import { cuantos } from '../lib/texto';
 
-export default function ProductCard({ product, settings, onOpenDetail, onAddCart, onOrderWhatsApp }) {
+// Cuantas fotos se cargan de inmediato. La portada pintaba las 60 de golpe, y 62 peticiones
+// de imagen compiten con lo que el visitante SI esta mirando: las primeras filas. El resto se
+// cargan cuando se acercan, que es lo que hace `lazy`.
+//
+// Ocho y no menos porque las de arriba no deben diferirse nunca: una foto que el navegador
+// decide cargar tarde es una foto que aparece tarde, y esa es la primera impresion de la
+// tienda. En un monitor ancho caben cinco o seis en la primera fila.
+const PRIMERAS = 8;
+
+export default function ProductCard({ product, settings, onOpenDetail, onAddCart, onOrderWhatsApp, posicion = 0 }) {
   const stockQty = getStockQty(product);
   // Lo que va por encargo nunca esta agotado: no se tiene, se consigue.
   const encargo = esPorEncargo(product);
@@ -52,7 +61,7 @@ export default function ProductCard({ product, settings, onOpenDetail, onAddCart
   return (
     <div className="card" onClick={() => onOpenDetail(product.id)}>
       <div className="img-wrap">
-        {img ? <img src={img} alt={product.name} /> : <span className="placeholder">Sin imagen</span>}
+        {img ? <img src={img} alt={product.name} loading={posicion < PRIMERAS ? 'eager' : 'lazy'} decoding="async" /> : <span className="placeholder">Sin imagen</span>}
         {isOut && <span className="badge-out">Agotado</span>}
         {/* Agotado y "quedan pocas" nunca juntos: el primero ya lo dice todo. La oferta si
             convive con la urgencia, porque son dos razones distintas para decidirse.

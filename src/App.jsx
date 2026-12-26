@@ -61,6 +61,24 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [detailProductId, setDetailProductId] = useState(null);
 
+  // SE LLEGO DIRECTO A UNA FICHA, y entonces el catalogo NO se monta detras.
+  //
+  // El servidor sirve /p/<slug> como una pagina del producto y nada mas: 712 caracteres del
+  // Dell, un h1. Al arrancar React se montaba encima el catalogo entero y la ficha quedaba
+  // como una ventana sobre el. Google ejecuta el JavaScript, asi que lo que leia era lo
+  // segundo: 8269 caracteres, las 60 tarjetas de la tienda, 60 enlaces a otras fichas y DOS
+  // h1. Medido, no supuesto.
+  //
+  // Con eso, las 60 fichas se parecian entre si mucho mas de lo que se diferenciaban: el 90%
+  // del texto de cada una era el mismo catalogo. De 76 paginas, Google tenia 7 indexadas y 46
+  // "descubiertas" que nunca llego a rastrear. No es prueba de causa, pero es exactamente lo
+  // que produce ese sintoma, y es lo unico de la lista que esta en nuestra mano.
+  //
+  // Se mira la direccion UNA vez, al arrancar. Abrir una ficha desde el catalogo sigue siendo
+  // una ventana encima, que es lo que debe ser: ahi el catalogo ya estaba montado y volver a
+  // el tiene que ser instantaneo. Esto solo cambia la primera carga.
+  const [fichaSuelta, setFichaSuelta] = useState(() => window.location.pathname.startsWith('/p/'));
+
   // Abrir y cerrar el detalle cambia la direccion, para que el enlace se pueda compartir.
   const abrirDetalle = useCallback((id) => {
     setDetailProductId(id);
@@ -74,6 +92,9 @@ export default function App() {
   // /c/laptops perdia el filtro al cerrarlo.
   const cerrarDetalle = useCallback(() => {
     setDetailProductId(null);
+    // Quien llego por un enlace y cierra la ficha se queda en la tienda, no en una pagina en
+    // blanco: aqui es cuando se monta el catalogo.
+    setFichaSuelta(false);
     if (!window.location.pathname.startsWith('/p/')) return;
     const vuelta = activeCategory && activeCategory !== 'Todos' ? rutaCategoria(activeCategory) : '/';
     window.history.pushState({}, '', vuelta);
@@ -218,7 +239,7 @@ export default function App() {
   const handleCartCheckout = useCallback(() => { const items = cart.map((ci) => { const product = disponibles.find((p) => p.id === ci.productId); return product ? { product, qty: ci.qty, variantId: ci.variantId || null } : null; }).filter(Boolean); if (!items.length) return showToast('Tu carrito está vacío.'); setModal(null); startCheckout(items, true); }, [cart, disponibles, startCheckout, showToast]);
   const handleLogout = () => { setAdminToken(''); setModal(null); showToast('Sesión cerrada'); };
 
-  return <div id="app"><TopBar settings={settings} /><Header settings={settings} theme={theme} onToggleTheme={() => setTheme((t) => t === 'light' ? 'dark' : 'light')} searchTerm={searchTerm} setSearchTerm={setSearchTerm} cartCount={cartCount} cartTotal={cartTotal} onOpenCart={() => setModal('cart')} encabezado={activeCategory !== 'Todos' ? activeCategory : ''} /><main><div className="catalogo"><TrustBadges settings={settings} /><Categorias products={products} activeCategory={activeCategory} onElegir={irACategoria} /><div className="catalogo-cuerpo">{loadError && !loading ? <div className="empty-state" style={{ padding: '70px 20px' }}><div className="glyph"><IconoEnchufe size={34} /></div><h3>No se pudo conectar con el catálogo</h3><p>{loadError}</p></div> : <ProductGrid products={disponibles} allProducts={disponibles} settings={settings} activeCategory={activeCategory} searchTerm={searchTerm} onOpenDetail={abrirDetalle} onAddCart={handleAddCart} onOrderWhatsApp={handleSingleOrder} />}</div></div></main><StoreFooter settings={settings} onCotizar={abrirSolicitud} />
+  return <div id="app"><TopBar settings={settings} /><Header settings={settings} theme={theme} onToggleTheme={() => setTheme((t) => t === 'light' ? 'dark' : 'light')} searchTerm={searchTerm} setSearchTerm={setSearchTerm} cartCount={cartCount} cartTotal={cartTotal} onOpenCart={() => setModal('cart')} encabezado={activeCategory !== 'Todos' ? activeCategory : ''} sinTitulo={fichaSuelta} />{!fichaSuelta && <main><div className="catalogo"><TrustBadges settings={settings} /><Categorias products={products} activeCategory={activeCategory} onElegir={irACategoria} /><div className="catalogo-cuerpo">{loadError && !loading ? <div className="empty-state" style={{ padding: '70px 20px' }}><div className="glyph"><IconoEnchufe size={34} /></div><h3>No se pudo conectar con el catálogo</h3><p>{loadError}</p></div> : <ProductGrid products={disponibles} allProducts={disponibles} settings={settings} activeCategory={activeCategory} searchTerm={searchTerm} onOpenDetail={abrirDetalle} onAddCart={handleAddCart} onOrderWhatsApp={handleSingleOrder} />}</div></div></main>}<StoreFooter settings={settings} onCotizar={abrirSolicitud} />
     <button className="cart-fab" onClick={() => setModal('cart')} title="Ver carrito" aria-label="Ver carrito"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>{cartCount > 0 && <span className="cart-badge" style={{ display: 'flex' }}>{cartCount}</span>}</button>
     {isAdminRoute && <button className="admin-fab admin-settings-fab" onClick={openAdmin} title="Panel de administrador" aria-label="Panel de administrador"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.43 12.98c.04-.32.07-.65.07-.98s-.02-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.37-.31-.6-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98L14.5 2.42C14.47 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.5.42L9.12 5.07c-.61.25-1.18.59-1.69.98l-2.49-1c-.23-.08-.48 0-.6.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.08.65-.08.98s.03.66.08.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.37.31.6.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.04.24.25.42.5.42h4c.25 0 .46-.18.5-.42l.38-2.65c.61-.25 1.18-.58 1.69-.98l2.49 1c.23.08.48 0 .6-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg></button>}
     <Toast message={message} visible={visible} />{detailProductId && disponibles.some((p) => p.id === detailProductId) && <ProductDetail product={disponibles.find((p) => p.id === detailProductId)} settings={settings} productos={disponibles} onAbrir={abrirDetalle} onClose={cerrarDetalle} onAddCart={(id, qty, variantId) => { handleAddCart(id, qty, variantId); cerrarDetalle(); }} onOrderWhatsApp={handleSingleOrder} showToast={showToast} />}{modal === 'cart' && <CartModal cart={cart} products={disponibles} settings={settings} onClose={() => setModal(null)} onUpdateQty={updateCartQty} onRemove={removeFromCart} onClear={clearCart} onCheckout={handleCartCheckout} showToast={showToast} />}{modal === 'solicitud' && <SolicitudModal onClose={cerrarSolicitud} />}{modal === 'checkout' && <CheckoutModal items={checkoutItems} settings={settings} onClose={() => { setModal(null); setCheckoutItems([]); setCheckoutFromCart(false); }} onOrderCreated={() => { if (checkoutFromCart) clearCart(); showToast('Pedido registrado correctamente'); }} showToast={showToast} />}{modal === 'setup' && <SetupModal authRequest={authRequest} setAdminToken={setAdminToken} showToast={showToast} onGoLogin={() => setModal('login')} onSetupComplete={handleSetupComplete} />}{modal === 'login' && <LoginModal authRequest={authRequest} setAdminToken={setAdminToken} onLoginSuccess={() => setModal('admin')} onClose={() => setModal(null)} showToast={showToast} />}{modal === 'admin' && <Suspense fallback={<div className="overlay"><div className="panel" style={{ textAlign: 'center', padding: 40 }}>Abriendo el panel…</div></div>}><AdminPanel products={products} reservas={reservas} categories={categories} setCategories={setCategories} settings={settings} saveCatalog={saveCatalog} refreshCatalog={() => fetchCatalog({ silent: true })} adminToken={adminToken} authRequest={authRequest} setAdminToken={setAdminToken} onClose={() => setModal(null)} onLogout={handleLogout} showToast={showToast} /></Suspense>}</div>;

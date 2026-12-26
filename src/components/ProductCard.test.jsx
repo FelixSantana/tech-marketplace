@@ -50,3 +50,34 @@ describe('el botón de la tarjeta', () => {
     expect(pintar({ ...BASE, price: 0 })).toContain('Sin precio aún');
   });
 });
+
+// La portada pintaba las 60 fotos de golpe y ninguna diferida: 62 peticiones compitiendo con
+// lo que el visitante sí está mirando, que son las primeras filas.
+describe('cuándo se carga la foto', () => {
+  const conFoto = { ...BASE, images: ['https://x.do/a.jpg'] };
+  const enPosicion = (i) => renderToStaticMarkup(
+    <ProductCard product={conFoto} posicion={i} settings={SETTINGS} onOpenDetail={() => {}} onAddCart={() => {}} onOrderWhatsApp={() => {}} />,
+  );
+
+  it('las de arriba se cargan de inmediato', () => {
+    // Una foto de la primera fila que el navegador decide cargar tarde es una foto que
+    // aparece tarde, y esa es la primera impresión de la tienda.
+    for (const i of [0, 3, 7]) expect(enPosicion(i), `posición ${i}`).toContain('loading="eager"');
+  });
+
+  it('el resto espera a acercarse', () => {
+    for (const i of [8, 30, 59]) expect(enPosicion(i), `posición ${i}`).toContain('loading="lazy"');
+  });
+
+  it('sin posición se trata como la primera, que es lo prudente', () => {
+    expect(renderToStaticMarkup(
+      <ProductCard product={conFoto} settings={SETTINGS} onOpenDetail={() => {}} onAddCart={() => {}} onOrderWhatsApp={() => {}} />,
+    )).toContain('loading="eager"');
+  });
+
+  it('una tarjeta sin foto no dice nada de cargas', () => {
+    expect(renderToStaticMarkup(
+      <ProductCard product={BASE} posicion={20} settings={SETTINGS} onOpenDetail={() => {}} onAddCart={() => {}} onOrderWhatsApp={() => {}} />,
+    )).not.toContain('loading=');
+  });
+});

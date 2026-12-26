@@ -1,6 +1,6 @@
 import { nombreDeTienda } from '../lib/tienda';
 
-export default function Header({ settings, theme, onToggleTheme, searchTerm, setSearchTerm, cartCount = 0, cartTotal = 0, onOpenCart, encabezado = '' }) {
+export default function Header({ settings, theme, onToggleTheme, searchTerm, setSearchTerm, cartCount = 0, cartTotal = 0, onOpenCart, encabezado = '', sinTitulo = false }) {
   const tienda = nombreDeTienda(settings);
   return (
     <>
@@ -19,7 +19,15 @@ export default function Header({ settings, theme, onToggleTheme, searchTerm, set
                   negocio, y el nombre baja a parrafo para que no haya dos h1. Lo que se ve es lo
                   mismo —el estilo va por clase— y el servidor pinta esto igual en el HTML que
                   sirve, para que no cambie nada al montar React. */}
-              {encabezado ? (
+              {/* En una ficha abierta por su enlace, el h1 de la pagina es el del producto y
+                  aqui no puede haber otro: una pagina con dos h1 no dice de que trata. El
+                  nombre se ve igual, con la misma clase. */}
+              {sinTitulo ? (
+                <>
+                  <div className="brand-name">{tienda}</div>
+                  <div className="tagline">{settings.tagline || ''}</div>
+                </>
+              ) : encabezado ? (
                 <>
                   <h1 className="brand-name">{encabezado}</h1>
                   {/* Clase propia porque el renglon de debajo pasa a ser otra cosa: en la
