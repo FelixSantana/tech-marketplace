@@ -9,6 +9,7 @@ import { PLAZO_POR_DEFECTO, MAX_PLAZO } from '../../lib/vitrina';
 import { uploadImage } from '../../lib/uploadImage';
 import { IconoEtiqueta, IconoControles, IconoEstrella } from '../Iconos';
 import ImportarProducto from './ImportarProducto';
+import { categoriaPropuesta, origenDeLaPropuesta } from '../../lib/clasificar';
 
 const MAX_IMAGES = 6;
 
@@ -24,6 +25,10 @@ export default function ProductForm({ editingProduct, productos, categories, set
   const [price, setPrice] = useState(editingProduct?.price ?? '');
   const [stockQty, setStockQty] = useState(editingProduct ? getStockQty(editingProduct) : 1);
   const [category, setCategory] = useState(editingProduct?.category || '');
+  // Que categoria propuso el importador y de donde la saco. Se guarda para poder decirselo al
+  // dueño: una categoria que aparece sola en un formulario, sin explicacion, parece un dato
+  // suyo de antes y no se revisa.
+  const [propuesta, setPropuesta] = useState(null);
   const [warranty, setWarranty] = useState(editingProduct?.warranty || '');
   const [marca, setMarca] = useState(editingProduct?.marca || '');
   const [modelo, setModelo] = useState(editingProduct?.modelo || '');
@@ -133,10 +138,19 @@ export default function ProductForm({ editingProduct, productos, categories, set
     if (p.descripcion) setDescription(p.descripcion);
     if (p.garantia) setWarranty(p.garantia);
     if ((p.fotos || []).length) { setImages(p.fotos.slice(0, MAX_IMAGES)); setPrimaryIdx(0); }
-    // La categoría solo si la tienda ya tiene una que se llame igual: inventar categorías
-    // desde fuera llenaría el menú de la vitrina con las del suplidor.
-    const propia = (categories || []).find((c) => String((c && c.name) || c).toLowerCase() === String(p.categoriaOrigen || '').toLowerCase());
-    if (propia) setCategory((propia && propia.name) || propia);
+    // LA CATEGORIA. Antes solo se ponia cuando el suplidor llamaba a la suya exactamente igual
+    // que esta tienda a la propia, y eso acertaba de casualidad: el suplidor dice "Laptops y
+    // Notebooks" y aqui pone "Laptops". Casi todo lo importado caia sin clasificar.
+    //
+    // Ahora se deduce tambien del nombre del producto. Sigue sin inventar categorias nuevas y
+    // sigue callandose cuando no lo sabe: lo que no se puede deducir lo elige el dueño.
+    const sugerida = categoriaPropuesta(p.nombre, p.categoriaOrigen, categories);
+    if (sugerida) {
+      setCategory(sugerida);
+      setPropuesta({ valor: sugerida, de: origenDeLaPropuesta(p.nombre, p.categoriaOrigen, categories) });
+    } else {
+      setPropuesta({ valor: '', de: '' });
+    }
   };
 
   return (
@@ -158,7 +172,9 @@ export default function ProductForm({ editingProduct, productos, categories, set
       {conVariantes && <div className="hint">Los calcula la tabla de opciones de abajo.</div>}
       <div className="form-section-title" style={{ marginTop: 18 }}><span className="section-icon"><IconoControles /></span><div><h3>Opciones del producto</h3><p>Para vender el mismo producto en varias configuraciones, cada una con su precio y su inventario.</p></div></div>
       <VariantTable axis={variantAxis} setAxis={setVariantAxis} variants={variants} setVariants={setVariants} currency={settings.currency} />
-      <div className="field"><label htmlFor={`${uid}-category`}>Categoría</label><select id={`${uid}-category`} value={category} onChange={(e) => { const v = e.target.value; setCategory(v); setShowNewCat(v === '__new__'); }}><option value="" disabled={!!category}>Selecciona una categoría</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.emoji} {c.name}</option>)}<option value="__new__">+ Crear categoría</option></select>{showNewCat && <div className="new-category-box"><input type="text" aria-label="Nombre de la nueva categoría" placeholder="Nombre de la nueva categoría" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} /><div className="field-row"><input type="text" aria-label="Emoji de la nueva categoría" placeholder="📦" maxLength={4} value={newCatEmoji} onChange={(e) => setNewCatEmoji(e.target.value)} /><div className="hint">Puedes elegir un emoji o dejarlo vacío.</div></div><div className="emoji-grupos">{EMOJI_GRUPOS.map((g) => <div className="emoji-grupo" key={g.titulo}><span>{g.titulo}</span><div className="emoji-picks">{g.emojis.map((e) => <button type="button" className={`emoji-pick ${newCatEmoji === e ? 'activo' : ''}`} key={e} aria-label={`Usar el emoji ${e}`} aria-pressed={newCatEmoji === e} onClick={() => setNewCatEmoji(e)}>{e}</button>)}</div></div>)}</div><div className="form-actions"><button type="button" className="btn-secondary" onClick={() => { setShowNewCat(false); setCategory(''); setNewCatName(''); setNewCatEmoji(''); }}>Cancelar</button><button type="button" className="btn-primary" onClick={addNewCategory}>Guardar categoría</button></div></div>}</div>
+      <div className="field"><label htmlFor={`${uid}-category`}>Categoría</label><select id={`${uid}-category`} value={category} onChange={(e) => { const v = e.target.value; setCategory(v); setShowNewCat(v === '__new__'); }}><option value="" disabled={!!category}>Selecciona una categoría</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.emoji} {c.name}</option>)}<option value="__new__">+ Crear categoría</option></select>{propuesta && (propuesta.valor && propuesta.valor === category
+          ? <div className="hint hint-ok">La eligió el importador {propuesta.de === 'suplidor' ? 'por la categoría del suplidor' : 'por el nombre del producto'}. Cámbiala si no es esa.</div>
+          : !propuesta.valor && !category ? <div className="hint hint-aviso">El importador no supo en cuál va. Elígela tú.</div> : null)}{showNewCat && <div className="new-category-box"><input type="text" aria-label="Nombre de la nueva categoría" placeholder="Nombre de la nueva categoría" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} /><div className="field-row"><input type="text" aria-label="Emoji de la nueva categoría" placeholder="📦" maxLength={4} value={newCatEmoji} onChange={(e) => setNewCatEmoji(e.target.value)} /><div className="hint">Puedes elegir un emoji o dejarlo vacío.</div></div><div className="emoji-grupos">{EMOJI_GRUPOS.map((g) => <div className="emoji-grupo" key={g.titulo}><span>{g.titulo}</span><div className="emoji-picks">{g.emojis.map((e) => <button type="button" className={`emoji-pick ${newCatEmoji === e ? 'activo' : ''}`} key={e} aria-label={`Usar el emoji ${e}`} aria-pressed={newCatEmoji === e} onClick={() => setNewCatEmoji(e)}>{e}</button>)}</div></div>)}</div><div className="form-actions"><button type="button" className="btn-secondary" onClick={() => { setShowNewCat(false); setCategory(''); setNewCatName(''); setNewCatEmoji(''); }}>Cancelar</button><button type="button" className="btn-primary" onClick={addNewCategory}>Guardar categoría</button></div></div>}</div>
       <div className="field warranty-field"><label htmlFor={`${uid}-warranty`}>Garantía</label><div className="input-with-icon"><span>✓</span><input id={`${uid}-warranty`} type="text" value={warranty} onChange={(e) => setWarranty(e.target.value)} placeholder="Ej. 6 meses, 1 año, Sin garantía" /></div><div className="hint">Esta información aparecerá en la tarjeta del producto.</div></div>
       {/* Lo que Google pide para que el producto pueda salir en los resultados de compras.
           No se enseña en la tienda: va solo en el schema. Los tres son opcionales, y es a
