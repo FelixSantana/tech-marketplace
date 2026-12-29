@@ -47,7 +47,11 @@ describe('construirSitemap', () => {
   });
 
   it('la fecha va en formato de solo día', () => {
-    const xml = construirSitemap(catalogo, BASE, Date.parse('2026-10-11T18:30:00Z'));
+    const xml = construirSitemap(
+      { products: [{ id: 'p_1760000000000_aaaaaa', name: 'Mouse', updatedAt: '2026-10-11T18:30:00.000Z' }] },
+      BASE,
+      Date.parse('2026-12-14T10:00:00Z'),
+    );
     expect(xml).toContain('<lastmod>2026-10-11</lastmod>');
     expect(xml).not.toContain('T18:30');
   });
@@ -191,14 +195,59 @@ describe('la fecha de cambio de cada producto', () => {
     expect(xml).toMatch(/<loc>[^<]*\/p\/dell-latitude-3190-aaaaaa<\/loc>\n\s*<\/url>/);
   });
 
-  it('solo hay tres fechas: la portada y las dos categorías se arman al vuelo, más el producto que la trae', () => {
-    expect((xml.match(/<lastmod>/g) || []).length).toBe(4);
-    expect((xml.match(/<lastmod>2026-12-14<\/lastmod>/g) || []).length).toBe(3);
+  // Estos ids son de juguete ("p_1_aaaaaa"), asi que no traen los 13 digitos de una marca de
+  // tiempo y no hay de donde sacarles la creacion. El unico con fecha es el que trae updatedAt,
+  // y por eso la portada y la categoria Laptops heredan la suya.
+  it('la portada y las categorías heredan la fecha de lo que listan, no la de hoy', () => {
+    expect((xml.match(/<lastmod>2026-12-14<\/lastmod>/g) || []).length).toBe(0);
+    expect(xml).toMatch(/<loc>[^<]*\/<\/loc>\n\s*<lastmod>2026-11-20<\/lastmod>/);
+    expect(xml).toMatch(/<loc>[^<]*\/c\/laptops<\/loc>\n\s*<lastmod>2026-11-20<\/lastmod>/);
+  });
+
+  // "ALL IN ONE" solo tiene el HP 200 G4, que no trae fecha ni id fechado: la categoria se
+  // calla, en vez de heredar la del producto de otra categoria.
+  it('una categoría cuyos productos no tienen fecha no se inventa ninguna', () => {
+    expect(xml).toMatch(/<loc>[^<]*\/c\/all-in-one<\/loc>\n\s*<\/url>/);
   });
 
   it('una fecha ilegible se calla en vez de publicar basura', () => {
     const roto = construirSitemap({ products: [{ id: 'p_1_aaaaaa', name: 'X', updatedAt: 'ayer por la tarde' }] }, BASE, AHORA);
     expect(roto).toContain(`<loc>${BASE}/p/x-aaaaaa</loc>`);
-    expect((roto.match(/<lastmod>/g) || []).length).toBe(1);
+    expect((roto.match(/<lastmod>/g) || []).length).toBe(0);
+  });
+});
+
+// LA FECHA QUE YA ESTABA ESCRITA. El id es "p_<milisegundos>_<sufijo>", y esos milisegundos son
+// el instante en que se creo el producto. Una ficha creada en julio y nunca editada cambio por
+// ultima vez en julio: eso es lo que `lastmod` significa.
+describe('la fecha de creación sacada del id', () => {
+  const AHORA = Date.parse('2026-12-14T10:00:00Z');
+  const uno = (p) => construirSitemap({ products: [{ name: 'X', ...p }] }, BASE, AHORA);
+
+  it('el producto sin updatedAt publica la de su creación', () => {
+    // 1784335177257 = 18 de julio de 2026
+    expect(uno({ id: 'p_1784335177257_aaaaaa' })).toContain('<lastmod>2026-07-18</lastmod>');
+  });
+
+  it('updatedAt manda sobre la creación: es el cambio, no el nacimiento', () => {
+    const xml = uno({ id: 'p_1784335177257_aaaaaa', updatedAt: '2026-11-20T14:00:00.000Z' });
+    expect(xml).toContain('<lastmod>2026-11-20</lastmod>');
+    expect(xml).not.toContain('2026-07-18');
+  });
+
+  it('un id de otra forma sigue sin fecha, como antes', () => {
+    for (const id of ['p_1_aaaaaa', 'p_178433517725_aaaaaa', 'p_17843351772570_aaaaaa', 'abc', 'p__aaaaaa']) {
+      expect((uno({ id }).match(/<lastmod>/g) || []).length, id).toBe(0);
+    }
+  });
+
+  // Un reloj mal puesto al guardar dejaria una fecha por delante de hoy, y una pagina no puede
+  // haber cambiado mañana: Google descarta el campo. Se recorta a hoy, que es verdad.
+  it('una fecha futura se recorta a hoy en vez de publicarse', () => {
+    expect(uno({ id: 'p_1784335177257_aaaaaa', updatedAt: '2027-06-01T00:00:00.000Z' }))
+      .toContain('<lastmod>2026-12-14</lastmod>');
+    // Tambien cuando el futuro viene del propio id.
+    expect(uno({ id: `p_${Date.parse('2027-06-01T00:00:00Z')}_aaaaaa` }))
+      .toContain('<lastmod>2026-12-14</lastmod>');
   });
 });
